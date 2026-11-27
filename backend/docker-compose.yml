@@ -1,0 +1,11 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: mexicanada
+      POSTGRES_PASSWORD: mexicanada
+      POSTGRES_DB: mexicanada
+    ports: ["5442:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+volumes:
+  pgdata:

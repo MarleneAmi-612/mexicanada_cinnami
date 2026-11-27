@@ -1,0 +1,114 @@
+# Arquitectura
+
+## Idea central
+
+La persona describe lo que necesita (texto; el frontend manda el texto transcrito si usa voz) → el **asistente**
+consulta el **Widget Registry** y devuelve una **propuesta** → la persona **aprueba** → se **instalan** los módulos
+→ el frontend dibuja el espacio con `GET /layout`. La IA nunca instala nada, nunca toca la base de datos y nunca
+ejecuta código: solo recomienda ids del catálogo, y el servidor valida cada uno.
+
+## Monolito modular
+
+```
+src/
+  app.ts, server.ts          ensamblado, rutas, arranque
+  config/env.ts              variables validadas con Zod (falla al arrancar si algo está mal)
+  db/                        interfaz Db (pg), migraciones SQL, transacciones
+  http/                      middleware: sesión, membresía de espacio, módulo activo, errores
+  lib/                       dinero en centavos, scrypt, errores
+  modules/
+    auth/  workspaces/       cuentas, sesiones (cookie httpOnly), espacios y miembros
+    registry/                manifests de widgets, validación, dependencias (sin ciclos)
+    assistant/               Recommender: reglas (sin red) + LLM (con respaldo a reglas)
+    composition/             propuestas, aprobación, instalación, activar/desactivar, layout
+    inventory/ sales/        módulos comerciales
+    payments/                cliente pey, máquina de estados del cobro, webhook, conciliación
+    summary/ audit/          resumen de ingresos confirmados y bitácora
+```
+
+Cada módulo expone `routes.ts` (HTTP) y, si hace falta, `service.ts` (reglas de negocio). Las rutas de los módulos
+comerciales solo responden si el widget está **activo** en ese espacio (`requireWidget`).
+
+## Aislamiento por espacio
+
+Toda ruta de datos vive bajo `/workspaces/:workspaceId/...`. `requireWorkspace` verifica la membresía y responde
+**404** (no 403) a quien no es miembro. Todas las consultas filtran por `workspace_id`, incluidas las de ids de
+venta/producto que vengan en la URL (una venta ajena da 404 aun usando tu propio espacio).
+
+## Flujo de cobro
+
+```mermaid
+sequenceDiagram
+  participant FE as Frontend
+  participant API as Backend
+  participant DB as PostgreSQL
+  participant P as pey
+  participant B as Banco del cliente
+  FE->>API: POST /sales/:id/charge
+  API->>DB: guarda intento "creating" + numRef (antes de llamar a pey)
+  API->>P: POST /codi/qr (amount, numRef, metadata)
+  P-->>API: { id, qrString }
+  API->>DB: intento -> "pending"
+  API-->>FE: qrString (el frontend dibuja el QR)
+  B->>P: el cliente paga con CoDi
+  P->>API: POST /webhooks/pey (firmado)
+  API->>API: verifica firma sobre el cuerpo CRUDO
+  API->>DB: UNA transacción: evento (dedupe) + venta pagada + inventario + bitácora
+  FE->>API: GET /sales/:id/charge (cada 2-3 s)
+  API-->>FE: status "paid"
+```
+
+Un QR **no** es un pago: la venta solo pasa a `paid` con un pago confirmado y validado en el servidor (RN-016/017).
+
+## Estados
+
+Cobro (`payment_attempts.status`): `creating → pending → paid | expired`, y las ramas `failed` (pey dijo que no
+lo creó) y `uncertain` (no sabemos si lo creó).
+
+Venta (`sales.status`): `draft → pending_payment → paid`, más `expired`, `cancelled` y `needs_review`.
+
+## Garantías (y dónde se hacen cumplir)
+
+| Garantía | Mecanismo |
+|---|---|
+| Una notificación repetida no repite nada | `webhook_events.webhook_id UNIQUE` + evento y efecto en **una** transacción |
+| Un mismo pago no se aplica dos veces | `payments.transaction_id UNIQUE` + bloqueo de la venta (`FOR UPDATE`) |
+| Inventario descontado una sola vez | índice único parcial `inventory_movements (sale_id, product_id) WHERE reason='sale'` |
+| Nunca dos QR vivos por venta | índice único parcial `payment_attempts (sale_id) WHERE status IN ('creating','pending','uncertain')` |
+| Importe/QR deben corresponder | `processPayment` compara centavos; si no coincide → `needs_review`, no `paid` |
+| Segundo pago sobre venta pagada | se registra como `review`; no toca inventario ni ingresos |
+| Fallo ambiguo al crear el QR | `uncertain`: **no se reintenta solo** (pey no tiene idempotencia al crear) |
+| Webhook falsificado o alterado | firma Standard Webhooks sobre el cuerpo crudo; 401 y no se guarda nada |
+| IA acotada | solo ids del catálogo; propuesta ≠ instalación; instalar exige sesión + rol admin/owner |
+| Dinero sin errores de decimales | centavos enteros en toda la base |
+
+El orden de bloqueo es fijo (venta → intento) para evitar interbloqueos.
+
+## Decisiones
+
+- **Webhook + respaldo por consulta.** Si el webhook no llega, `POST /sales/:id/charge/refresh` consulta a pey
+  (`GET /transaction/codi/qr/{id}`) y aplica los pagos con la misma lógica. Un pago tardío sobre una venta vencida
+  se acepta (el dinero sí llegó).
+- **Sin reembolsos** en pey: lo que requiere devolver dinero queda en `needs_review` para resolverlo a mano.
+- **Monto fijo siempre.** Nunca se crea un QR con monto 0 (que deja al pagador elegir).
+- **numRef** (1–7 dígitos) sale de una secuencia de PostgreSQL; `saleId` va en `metadata`. Se envía siempre porque
+  otros participantes reportaron que sin `numRef` el cobro fallaba al aprobarse.
+- **Voz.** El backend recibe texto. El frontend puede dictar con la API de voz del navegador y mandar el texto.
+- **Auth.** Cookie de sesión `httpOnly`, `SameSite=Lax`, token guardado como hash; además se rechazan peticiones
+  que cambian datos desde un origen no listado en `CORS_ORIGINS`.
+
+## Qué NO está probado todavía (honestidad)
+
+- **Contra pey real:** nada. El primer cobro de $0.01 con producción confirmará: formato del secreto del webhook,
+  si `metadata` regresa en el webhook, y los campos exactos del payload.
+- **Reintentos de pey:** la documentación no los describe; el handler responde 200 tras guardar y es idempotente.
+- **Conciliación manual:** los pagos en `needs_review` se ven en el resumen y la bitácora, pero no hay pantalla ni
+  endpoint de resolución (futuro).
+- **Pago por notificación push (`/codi/pn`):** no implementado; el MVP usa QR.
+- **Tareas programadas:** el vencimiento se reconcilia al consultar/refrescar; falta un job periódico.
+- **LLM:** `LlmRecommender` está probado con respuestas simuladas, no con la API real.
+
+## Pendiente de producción
+
+HTTPS (cookie `secure` ya se activa con `NODE_ENV=production`), rate limit en más rutas, logs estructurados,
+respaldo de la base, y rotar el secreto del webhook si se filtra (reportar a pey en 24 h).

@@ -1,0 +1,191 @@
+# Flujo completo de Mexicanada para probar en VS Code.
+# Requiere la extensión "REST Client" (humao.rest-client) y el servidor corriendo (npm run dev).
+# Haz clic en "Send Request" sobre cada bloque, EN ORDEN. La cookie de sesión se guarda sola.
+# Para el cobro real usa PEY_MODE=real; para ensayar sin dinero deja PEY_MODE=simulated.
+
+@host = http://localhost:3100
+@json = application/json
+
+### 0. ¿Está vivo el servidor?
+GET {{host}}/health
+
+### 1. Registrar usuario (cambia el correo si ya lo usaste)
+POST {{host}}/auth/register
+Content-Type: {{json}}
+
+{ "email": "ana{{$randomInt 1000 99999}}@ejemplo.mx", "name": "Ana", "password": "contraseña-segura" }
+
+### 2. Crear espacio
+# @name ws
+POST {{host}}/workspaces
+Content-Type: {{json}}
+
+{ "name": "Tamales Doña Ana", "kind": "comercial" }
+
+###
+@wsId = {{ws.response.body.$.workspace.id}}
+
+### 3. Decirle al asistente qué necesito (todavía NO instala nada)
+# @name msg
+POST {{host}}/workspaces/{{wsId}}/assistant/messages
+Content-Type: {{json}}
+
+{ "text": "Vendo tamales y atole, quiero cobrar con QR y ver cuánto he ganado" }
+
+###
+@proposalId = {{msg.response.body.$.proposal.id}}
+
+### 3b. Comprobar que aún no hay módulos instalados (debe salir vacío)
+GET {{host}}/workspaces/{{wsId}}/layout
+
+### 4. Aprobar la propuesta (aquí SÍ se instalan)
+POST {{host}}/workspaces/{{wsId}}/proposals/{{proposalId}}/approve
+Content-Type: {{json}}
+
+{}
+
+### 5. Ver el espacio armado (lo que dibuja el frontend)
+GET {{host}}/workspaces/{{wsId}}/layout
+
+### 6. Crear un producto ($25.00 = 2500 centavos, 10 en existencia)
+# @name prod
+POST {{host}}/workspaces/{{wsId}}/products
+Content-Type: {{json}}
+
+{ "name": "Tamal verde", "priceCents": 2500, "stock": 10 }
+
+###
+@productId = {{prod.response.body.$.product.id}}
+
+### 7. Crear una venta de 2 tamales (total = 5000 centavos)
+# @name sale
+POST {{host}}/workspaces/{{wsId}}/sales
+Content-Type: {{json}}
+
+{ "items": [ { "productId": "{{productId}}", "qty": 2 } ] }
+
+###
+@saleId = {{sale.response.body.$.sale.id}}
+
+### 8. Generar el cobro CoDi (devuelve qrString)
+POST {{host}}/workspaces/{{wsId}}/sales/{{saleId}}/charge
+
+### 9. Estado del cobro (el frontend lo consulta cada 2-3 s)
+GET {{host}}/workspaces/{{wsId}}/sales/{{saleId}}/charge
+
+### 10a. SOLO SIMULADO: simular que el cliente pagó
+POST {{host}}/workspaces/{{wsId}}/dev/simulate-payment
+Content-Type: {{json}}
+
+{ "saleId": "{{saleId}}", "webhookId": "msg_prueba_1", "transactionId": "TX_PRUEBA_1" }
+
+### 10b. SOLO SIMULADO: la MISMA notificación otra vez (debe decir duplicate_delivery y no repetir nada)
+POST {{host}}/workspaces/{{wsId}}/dev/simulate-payment
+Content-Type: {{json}}
+
+{ "saleId": "{{saleId}}", "webhookId": "msg_prueba_1", "transactionId": "TX_PRUEBA_1" }
+
+### 10c. SOLO SIMULADO: un pago con importe equivocado (debe ir a needs_review, no a paid)
+POST {{host}}/workspaces/{{wsId}}/dev/simulate-payment
+Content-Type: {{json}}
+
+{ "saleId": "{{saleId}}", "amountPesos": 0.01 }
+
+### 11. La venta debe estar pagada
+GET {{host}}/workspaces/{{wsId}}/sales/{{saleId}}
+
+### 12. El inventario debe haber bajado de 10 a 8 (una sola vez)
+GET {{host}}/workspaces/{{wsId}}/products
+
+### 13. Resumen: solo cuenta lo confirmado (5000 centavos)
+GET {{host}}/workspaces/{{wsId}}/summary
+
+### 14. Bitácora de todo lo que pasó
+GET {{host}}/workspaces/{{wsId}}/audit
+
+
+# ───────────────────────── Efectivo, fiado, gastos y corte ─────────────────────────
+# Estos bloques necesitan los módulos clientes, gastos y corte. Lo más fácil: en un espacio NUEVO
+# (repite 1 y 2) ejecuta el bloque 20 y tendrás todo instalado con datos de demostración.
+
+### 20. Cargar el negocio de demostración (espacio vacío, solo el dueño)
+POST {{host}}/workspaces/{{wsId}}/dev/seed-demo
+
+### 20b. Tomar un producto de la demo para probar efectivo y fiado
+# @name demoProducts
+GET {{host}}/workspaces/{{wsId}}/products
+
+###
+@demoProductId = {{demoProducts.response.body.$.products[0].id}}
+
+### 21. Crear una venta nueva (2 tamales) para probar efectivo
+# @name cashSale
+POST {{host}}/workspaces/{{wsId}}/sales
+Content-Type: {{json}}
+
+{ "items": [ { "productId": "{{demoProductId}}", "qty": 2 } ] }
+
+###
+@cashSaleId = {{cashSale.response.body.$.sale.id}}
+
+### 22. Cobrar en efectivo: recibe $100 de $50, el cambio ($50) lo calcula el servidor
+POST {{host}}/workspaces/{{wsId}}/sales/{{cashSaleId}}/pay-cash
+Content-Type: {{json}}
+
+{ "receivedCents": 10000 }
+
+### 23. Cobrar OTRA VEZ la misma venta (debe dar 409, no cobra de nuevo)
+POST {{host}}/workspaces/{{wsId}}/sales/{{cashSaleId}}/pay-cash
+Content-Type: {{json}}
+
+{ "receivedCents": 10000 }
+
+### 24. Crear un cliente con límite de fiado de $300
+# @name cli
+POST {{host}}/workspaces/{{wsId}}/clients
+Content-Type: {{json}}
+
+{ "name": "Doña Lupita", "phone": "555 123 4567", "creditLimitCents": 30000 }
+
+###
+@clientId = {{cli.response.body.$.client.id}}
+
+### 25. Crear otra venta y pasarla a fiado
+# @name creditSale
+POST {{host}}/workspaces/{{wsId}}/sales
+Content-Type: {{json}}
+
+{ "items": [ { "productId": "{{demoProductId}}", "qty": 2 } ] }
+
+###
+@creditSaleId = {{creditSale.response.body.$.sale.id}}
+
+### 26. Fiar la venta a la clienta (baja el inventario, aún no es ingreso)
+POST {{host}}/workspaces/{{wsId}}/sales/{{creditSaleId}}/fiado
+Content-Type: {{json}}
+
+{ "clientId": "{{clientId}}" }
+
+### 27. Abono de $20 (el requestId evita que un doble clic lo cobre dos veces: envíalo dos veces)
+POST {{host}}/workspaces/{{wsId}}/sales/{{creditSaleId}}/abonos
+Content-Type: {{json}}
+
+{ "amountCents": 2000, "requestId": "7c9e6679-7425-40de-944b-e07fc1f90ae7" }
+
+### 28. Lo que debe la clienta
+GET {{host}}/workspaces/{{wsId}}/clients/{{clientId}}
+
+### 29. Anotar un gasto pagado con efectivo de la caja
+POST {{host}}/workspaces/{{wsId}}/expenses
+Content-Type: {{json}}
+
+{ "concept": "Hielo", "amountCents": 3000, "method": "cash" }
+
+### 30. Vista previa del corte de caja (fondo $100)
+GET {{host}}/workspaces/{{wsId}}/cash-cuts/preview?openingCents=10000
+
+### 31. Guardar el corte contando el efectivo
+POST {{host}}/workspaces/{{wsId}}/cash-cuts
+Content-Type: {{json}}
+
+{ "openingCents": 10000, "countedCents": 20000, "note": "Cuadre de prueba" }

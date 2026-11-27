@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
@@ -10,7 +11,8 @@ import { RulesRecommender } from '../src/modules/assistant/rules-recommender.js'
 import { SimulatedPeyClient } from '../src/modules/payments/pey-client.js';
 import { WidgetRegistry } from '../src/modules/registry/registry.js';
 
-export const WEBHOOK_SECRET = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';
+// Secreto de PRUEBA generado en cada corrida: nunca hay un valor fijo parecido a un secreto real en el repo.
+export const WEBHOOK_SECRET = `whsec_${randomBytes(24).toString('base64')}`;
 
 type Exec = Pick<PGlite, 'query' | 'exec'>;
 function wrap(x: Exec): Queryable {

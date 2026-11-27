@@ -15,6 +15,10 @@ const schema = z.object({
   // Permite cargar datos de demostración (POST /workspaces/:id/dev/seed-demo). Fuera de producción siempre está permitido.
   DEMO_SEED: z.enum(['true', 'false']).default('false'),
   ASSISTANT_MODE: z.enum(['rules', 'llm']).default('rules'),
+  /** Qué servicio usa el asistente cuando ASSISTANT_MODE=llm. */
+  LLM_PROVIDER: z.enum(['anthropic', 'gemini']).default('anthropic'),
+  GEMINI_API_KEY: z.string().default(''),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   ANTHROPIC_API_KEY: z.string().default(''),
   ANTHROPIC_MODEL: z.string().default('claude-sonnet-5-5'),
 });

@@ -30,7 +30,7 @@ Content-Type: {{json}}
 POST {{host}}/workspaces/{{wsId}}/assistant/messages
 Content-Type: {{json}}
 
-{ "text": "Vendo tamales y atole, quiero cobrar con QR y ver cuánto he ganado" }
+{ "text": "Vendo tamales y atole, quiero cobrar con QR,ver cuánto he ganado y en ocasiones fio a mis clientes" }
 
 ###
 @proposalId = {{msg.response.body.$.proposal.id}}
@@ -111,19 +111,12 @@ GET {{host}}/workspaces/{{wsId}}/audit
 ### 20. Cargar el negocio de demostración (espacio vacío, solo el dueño)
 POST {{host}}/workspaces/{{wsId}}/dev/seed-demo
 
-### 20b. Tomar un producto de la demo para probar efectivo y fiado
-# @name demoProducts
-GET {{host}}/workspaces/{{wsId}}/products
-
-###
-@demoProductId = {{demoProducts.response.body.$.products[0].id}}
-
 ### 21. Crear una venta nueva (2 tamales) para probar efectivo
 # @name cashSale
 POST {{host}}/workspaces/{{wsId}}/sales
 Content-Type: {{json}}
 
-{ "items": [ { "productId": "{{demoProductId}}", "qty": 2 } ] }
+{ "items": [ { "productId": "{{productId}}", "qty": 2 } ] }
 
 ###
 @cashSaleId = {{cashSale.response.body.$.sale.id}}
@@ -155,7 +148,7 @@ Content-Type: {{json}}
 POST {{host}}/workspaces/{{wsId}}/sales
 Content-Type: {{json}}
 
-{ "items": [ { "productId": "{{demoProductId}}", "qty": 2 } ] }
+{ "items": [ { "productId": "{{productId}}", "qty": 2 } ] }
 
 ###
 @creditSaleId = {{creditSale.response.body.$.sale.id}}

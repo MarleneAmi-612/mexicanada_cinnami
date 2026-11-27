@@ -4,9 +4,7 @@ import { loadEnvFile } from './config/load-env-file.js';
 import { createPgDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
 import type { AppContext } from './http/context.js';
-import { FallbackRecommender, LlmRecommender } from './modules/assistant/llm-recommender.js';
-import type { Recommender } from './modules/assistant/recommender.js';
-import { RulesRecommender } from './modules/assistant/rules-recommender.js';
+import { buildRecommender } from './modules/assistant/factory.js';
 import { HttpPeyClient, SimulatedPeyClient } from './modules/payments/pey-client.js';
 import { WidgetRegistry } from './modules/registry/registry.js';
 
@@ -15,11 +13,9 @@ const env = loadEnv();
 const db = createPgDb(env.DATABASE_URL);
 await migrate(db);
 
-const rules = new RulesRecommender();
-const recommender: Recommender =
-  env.ASSISTANT_MODE === 'llm' && env.ANTHROPIC_API_KEY
-    ? new FallbackRecommender(new LlmRecommender({ apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL }), rules, (e) => console.warn('LLM falló, uso reglas:', (e as Error).message))
-    : rules;
+const assistant = buildRecommender(env, (e) => console.warn('El modelo falló, uso reglas:', (e as Error).message));
+for (const w of assistant.warnings) console.warn(w);
+const recommender = assistant.recommender;
 
 const ctx: AppContext = {
   env,
@@ -31,7 +27,7 @@ const ctx: AppContext = {
 };
 
 const server = createApp(ctx).listen(env.PORT, () => {
-  console.log(`Mexicanada backend en :${env.PORT} (pey: ${env.PEY_MODE}, asistente: ${recommender === rules ? 'reglas' : 'llm'})`);
+  console.log(`Mexicanada backend en :${env.PORT} (pey: ${env.PEY_MODE}, asistente: ${assistant.label})`);
 });
 
 const stop = () => server.close(() => void db.close().then(() => process.exit(0)));

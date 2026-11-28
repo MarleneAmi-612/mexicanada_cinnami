@@ -5,12 +5,16 @@ const schema = z.object({
   PORT: z.coerce.number().int().default(3000),
   DATABASE_URL: z.string().min(1),
   CORS_ORIGINS: z.string().default(''),
+  /** 'none' cuando el frontend vive en otro dominio (exige HTTPS, o sea NODE_ENV=production). */
+  COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   PEY_MODE: z.enum(['simulated', 'real']).default('simulated'),
   PEY_API_BASE_URL: z.string().url().default('https://api.pey.mx'),
   PEY_API_KEY: z.string().default(''),
   PEY_WEBHOOK_SECRET: z.string().min(1),
   // Standard Webhooks espera el secreto en base64 (con prefijo whsec_ opcional). Si pey entrega otro formato, usar raw.
   PEY_WEBHOOK_SECRET_FORMAT: z.enum(['base64', 'raw']).default('base64'),
+  // Opcional: ULID de una cuenta de pey con CoDi activo. Si se omite, pey usa la cuenta ligada a la API key.
+  PEY_BANK_ACCOUNT_ID: z.string().default(''),
   PEY_QR_EXPIRATION_SECONDS: z.coerce.number().int().min(360).default(600),
   // Permite cargar datos de demostración (POST /workspaces/:id/dev/seed-demo). Fuera de producción siempre está permitido.
   DEMO_SEED: z.enum(['true', 'false']).default('false'),
@@ -38,6 +42,9 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   if (env.NODE_ENV === 'production' && env.PEY_MODE === 'simulated') {
     // El simulador es solo para desarrollo: un cobro simulado no cuenta como integración real.
     throw new Error('PEY_MODE=simulated no se permite en producción');
+  }
+  if (env.COOKIE_SAMESITE === 'none' && env.NODE_ENV !== 'production') {
+    throw new Error('COOKIE_SAMESITE=none requiere NODE_ENV=production (la cookie debe ser Secure)');
   }
   return env;
 }

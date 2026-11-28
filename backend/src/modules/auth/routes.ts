@@ -26,7 +26,7 @@ export function authRoutes(ctx: AppContext): Router {
     ]);
     res.cookie(SESSION_COOKIE, token, {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite: ctx.env.COOKIE_SAMESITE,
       secure: ctx.env.NODE_ENV === 'production',
       maxAge: SESSION_DAYS * 24 * 3600 * 1000,
     });

@@ -1,0 +1,25 @@
+{
+  "name": "MEXICANADA — Punto de Venta Modular",
+  "short_name": "MEXICANADA",
+  "description": "Punto de venta modular y cobros CoDi sin comisión para pequeños comercios en México.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffeed7",
+  "theme_color": "#163a96",
+  "lang": "es-MX",
+  "icons": [
+    {
+      "src": "/images/brand/logo-icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/brand/logo-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

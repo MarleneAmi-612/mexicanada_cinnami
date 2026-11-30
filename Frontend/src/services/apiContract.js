@@ -1,0 +1,295 @@
+/**
+ * ============================================================================
+ * CAPA CENTRALIZADA DE CONTRATO BACKEND — MEXICANADA
+ * ============================================================================
+ * Este archivo actúa como traductor único entre el Backend (Node.js + IA + Pey/CoDi)
+ * y los componentes visuales del Frontend.
+ *
+ * REGLA DE ARQUITECTURA:
+ * Ningún componente visual (.jsx) debe escribir en duro llaves crudas del JSON
+ * del backend (como "inventario", "ventas", "cobros", "resumen"). Toda la
+ * comunicación pasa por los diccionarios y funciones adaptadoras aquí definidas.
+ */
+
+// [EDITABLE - CONTRATO BACKEND]: Modificar aquí si cambia el nombre de las llaves
+// que envía el backend en Node.js (ej. cambiar "inventario" por "stock_module").
+export const WIDGET_KEYS_MAP = {
+  inventario: {
+    uiId: 'inventory',
+    backendKey: 'inventario',
+    title: 'Inventario Express',
+    subtitle: 'Controla existencias al instante y evita quedarte sin mercancía.',
+    badgeText: 'Stock en vivo',
+    iconName: 'Package',
+    accentColor: '#094909',
+  },
+  ventas: {
+    uiId: 'pos_sales',
+    backendKey: 'ventas',
+    title: 'Punto de Venta Rápido',
+    subtitle: 'Toca tus productos para armar la cuenta en segundos.',
+    badgeText: 'Mostrador táctil',
+    iconName: 'ShoppingBag',
+    accentColor: '#163a96',
+  },
+  cobros: {
+    uiId: 'codi_payments',
+    backendKey: 'cobros',
+    title: 'Cobros CoDi sin comisión',
+    subtitle: 'Genera QR bancarios al momento y revisa tus pagos recibidos.',
+    badgeText: '0% comisión',
+    iconName: 'QrCode',
+    accentColor: '#163a96',
+  },
+  resumen: {
+    uiId: 'daily_metrics',
+    backendKey: 'resumen',
+    title: 'Resumen de ingresos del día',
+    subtitle: 'Visualiza tu corte diario, ticket promedio y ventas confirmadas.',
+    badgeText: 'Corte al día',
+    iconName: 'TrendingUp',
+    accentColor: '#a6160b',
+  },
+};
+
+/**
+ * Orden de presentación garantizado para la UI cuando se iteran los widgets.
+ */
+export const ORDERED_BACKEND_KEYS = ['ventas', 'inventario', 'cobros', 'resumen'];
+
+/**
+ * // [EDITABLE - CONTRATO BACKEND]: Modificar aquí si cambia la estructura JSON de Node.js.
+ *
+ * Traduce la respuesta cruda del endpoint de recomendación IA de Node.js
+ * hacia un arreglo normalizado listo para renderizar en WidgetProposalScreen y Dashboard.
+ *
+ * @example
+ * // JSON de ENTRADA esperado desde Node.js (POST /api/ai/recommend-widgets):
+ * {
+ *   "businessSummary": "Negocio de comida rápida con alta rotación",
+ *   "recommendedWidgets": {
+ *     "ventas": { "enabled": true, "reason": "Ideal para cobrar tacos rápido" },
+ *     "inventario": { "enabled": true, "reason": "Controla atole y tortillas" },
+ *     "cobros": { "enabled": true, "reason": "Cobra con QR sin comisión" },
+ *     "resumen": { "enabled": false, "reason": "Opcional para cierre nocturno" }
+ *   }
+ * }
+ *
+ * // JSON de SALIDA normalizado para los componentes React:
+ * {
+ *   "summary": "Negocio de comida rápida con alta rotación",
+ *   "widgets": [
+ *     {
+ *       "uiId": "pos_sales",
+ *       "title": "Punto de Venta Rápido",
+ *       "subtitle": "...",
+ *       "iconName": "ShoppingBag",
+ *       "accentColor": "#163a96",
+ *       "enabled": true,
+ *       "aiReason": "Ideal para cobrar tacos rápido"
+ *     }
+ *   ]
+ * }
+ */
+export function adaptAIWidgetsResponse(rawBackendResponse) {
+  const safeResponse = rawBackendResponse || {};
+  const rawWidgets = safeResponse.recommendedWidgets || {};
+
+  const widgets = ORDERED_BACKEND_KEYS.map((backendKey) => {
+    const dictionaryEntry = WIDGET_KEYS_MAP[backendKey];
+    const backendWidgetConfig = rawWidgets[backendKey] || {};
+
+    return {
+      uiId: dictionaryEntry.uiId,
+      title: dictionaryEntry.title,
+      subtitle: dictionaryEntry.subtitle,
+      badgeText: dictionaryEntry.badgeText,
+      iconName: dictionaryEntry.iconName,
+      accentColor: dictionaryEntry.accentColor,
+      enabled:
+        typeof backendWidgetConfig.enabled === 'boolean'
+          ? backendWidgetConfig.enabled
+          : true,
+      aiReason:
+        backendWidgetConfig.reason ||
+        'Recomendado para agilizar la operación diaria de tu comercio.',
+    };
+  });
+
+  return {
+    summary:
+      safeResponse.businessSummary ||
+      'Configuración sugerida para iniciar cobros rápidos desde el primer día.',
+    widgets,
+  };
+}
+
+/**
+ * // [EDITABLE - CONTRATO BACKEND]: Modificar aquí si cambia la estructura JSON de Node.js.
+ *
+ * Simula la llamada al endpoint de IA en Node.js usando el texto dictado o
+ * escrito por el comerciante en el Paso 4.
+ *
+ * // TODO: CONECTAR BACKEND NODE.JS - POST /api/ai/recommend-widgets
+ * // Body esperado: { businessName: string, ownerName: string, prompt: string }
+ * // Response esperada: { businessSummary: string, recommendedWidgets: Record<string, { enabled: boolean, reason: string }> }
+ */
+export function buildMockAIRecommendation(businessInfo) {
+  const promptText = (businessInfo?.prompt || '').toLowerCase();
+
+  const wantsFastPos =
+    promptText.includes('tacos') ||
+    promptText.includes('rápido') ||
+    promptText.includes('rapido') ||
+    promptText.includes('cobrar') ||
+    promptText.length === 0;
+
+  const wantsInventory =
+    promptText.includes('inventario') ||
+    promptText.includes('tiendita') ||
+    promptText.includes('atole') ||
+    promptText.includes('stock') ||
+    promptText.includes('producto');
+
+  const wantsMetrics =
+    promptText.includes('ganancia') ||
+    promptText.includes('servicio') ||
+    promptText.includes('corte') ||
+    promptText.includes('ingreso') ||
+    promptText.includes('venta');
+
+  const rawBackendPayload = {
+    businessSummary: `Mostrador pensado para ${businessInfo?.businessName || 'tu negocio'} con operación ágil desde celular.`,
+    recommendedWidgets: {
+      ventas: {
+        enabled: true,
+        reason: wantsFastPos
+          ? 'Te permite sumar productos en 1 toque cuando hay fila.'
+          : 'Mantiene un botón rápido para cobrar productos o servicios.',
+      },
+      inventario: {
+        enabled: wantsInventory || !wantsMetrics,
+        reason: 'Descuenta existencias cada vez que confirmas un pago CoDi.',
+      },
+      cobros: {
+        enabled: true,
+        reason: 'Acepta transferencias CoDi al instante sin pagar comisiones.',
+      },
+      resumen: {
+        enabled: wantsMetrics || !wantsInventory,
+        reason: 'Muestra tu total cobrado del día y tu ticket promedio en vivo.',
+      },
+    },
+  };
+
+  return adaptAIWidgetsResponse(rawBackendPayload);
+}
+
+/**
+ * // [EDITABLE - CONTRATO BACKEND]: Modificar aquí si cambia la estructura JSON de Node.js.
+ *
+ * Prepara la petición que el Frontend enviará a Node.js para generar un QR CoDi
+ * real a través de la API de Pey.
+ *
+ * @example
+ * // JSON de ENTRADA (estado del carrito en Frontend):
+ * {
+ *   "transactionId": "CODI-1732761234",
+ *   "businessName": "Taquería La Güera",
+ *   "totalAmount": 150,
+ *   "items": [{ "id": "prod-1", "name": "Orden de Tacos", "quantity": 2, "price": 75 }]
+ * }
+ *
+ * // JSON de SALIDA esperado por Node.js (POST /api/codi/create-charge):
+ * {
+ *   "reference_id": "CODI-1732761234",
+ *   "merchant_label": "Taquería La Güera",
+ *   "amount_mxn": 150,
+ *   "currency": "MXN",
+ *   "concept": "Cobro Mexicanada (2 artículos)",
+ *   "line_items": [{ "sku": "prod-1", "qty": 2, "unit_price": 75 }]
+ * }
+ */
+export function formatCodiChargeRequest(orderData) {
+  const safeOrder = orderData || {};
+  const items = Array.isArray(safeOrder.items) ? safeOrder.items : [];
+  const totalQty = items.reduce((acc, item) => acc + (item.quantity || 0), 0);
+
+  const conceptText =
+    safeOrder.customConcept ||
+    (totalQty > 0
+      ? `Cobro ${safeOrder.businessName || 'Mexicanada'} (${totalQty} ${totalQty === 1 ? 'artículo' : 'artículos'})`
+      : `Cobro directo ${safeOrder.businessName || 'Mexicanada'}`);
+
+  return {
+    reference_id: safeOrder.transactionId || `CODI-${Date.now()}`,
+    merchant_label: safeOrder.businessName || 'Comercio Mexicanada',
+    amount_mxn: Number(safeOrder.totalAmount || 0),
+    currency: 'MXN',
+    concept: conceptText,
+    line_items: items.map((item) => ({
+      sku: item.id,
+      name: item.name,
+      qty: item.quantity,
+      unit_price: item.price,
+    })),
+  };
+}
+
+/**
+ * // [EDITABLE - CONTRATO BACKEND]: Modificar aquí si cambia la estructura JSON de Node.js.
+ *
+ * Traduce el evento Webhook recibido desde Node.js / Pey CoDi hacia un estado
+ * uniforme para la pantalla de cobro en vivo.
+ *
+ * @example
+ * // JSON de ENTRADA esperado desde Webhook (POST /api/webhooks/pey-codi):
+ * {
+ *   "event": "codi.payment.confirmed",
+ *   "reference_id": "CODI-9042",
+ *   "paid_amount": 150.0,
+ *   "confirmed_at": "2026-11-27T20:15:00Z"
+ * }
+ *
+ * // JSON de SALIDA normalizado para el Frontend:
+ * {
+ *   "transactionId": "CODI-9042",
+ *   "status": "confirmed",
+ *   "paidAmount": 150.0,
+ *   "confirmedAt": "2026-11-27T20:15:00Z"
+ * }
+ */
+export function parseWebhookStatus(rawWebhookPayload) {
+  const payload = rawWebhookPayload || {};
+  const rawEvent = (payload.event || payload.status || '').toLowerCase();
+
+  let normalizedStatus = 'pending';
+  if (
+    rawEvent.includes('confirm') ||
+    rawEvent.includes('paid') ||
+    rawEvent.includes('success') ||
+    rawEvent === 'completed'
+  ) {
+    normalizedStatus = 'confirmed';
+  } else if (rawEvent.includes('fail') || rawEvent.includes('cancel') || rawEvent.includes('expired')) {
+    normalizedStatus = 'failed';
+  }
+
+  return {
+    transactionId: payload.reference_id || payload.transactionId || '',
+    status: normalizedStatus,
+    paidAmount: Number(payload.paid_amount ?? payload.amount ?? 0),
+    confirmedAt: payload.confirmed_at || new Date().toISOString(),
+  };
+}
+
+/**
+ * Utilidad auxiliar para consultar los IDs normalizados de widgets sin acoplar
+ * las llaves crudas del backend en los componentes JSX.
+ */
+export const UI_WIDGET_IDS = {
+  INVENTORY: WIDGET_KEYS_MAP.inventario.uiId,
+  POS_SALES: WIDGET_KEYS_MAP.ventas.uiId,
+  CODI_PAYMENTS: WIDGET_KEYS_MAP.cobros.uiId,
+  DAILY_METRICS: WIDGET_KEYS_MAP.resumen.uiId,
+};

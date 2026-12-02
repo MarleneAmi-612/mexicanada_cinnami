@@ -96,6 +96,46 @@ export function BotanicalArch({ className = '' }) {
   );
 }
 
+export function StorefrontIllustration({ className = '' }) {
+  const { canvas, border, primary, secondary, positive } = THEME_CONFIG.colors;
+
+  return (
+    <div aria-hidden="true" className={`shrink-0 ${className}`}>
+      <svg viewBox="0 0 320 280" className="h-auto w-full" fill="none">
+        <path d="M66 258 V119 A94 94 0 0 1 254 119 V258 Z" fill={border} fillOpacity="0.42" />
+        <path d="M78 258 V122 A82 82 0 0 1 242 122 V258" stroke={border} strokeWidth="1.5" />
+
+        <circle cx="160" cy="58" r="15" fill={secondary} />
+        <path
+          d="M160 28 V20 M160 96 V88 M130 58 H122 M198 58 H190 M139 37 L133 31 M187 85 L181 79 M181 37 L187 31 M133 85 L139 79"
+          stroke={secondary}
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+
+        <path d="M70 242 H252 V258 H70 Z" fill="#fffdf9" stroke={primary} strokeWidth="2" />
+        <path d="M91 150 H229 V242 H91 Z" fill="#fffdf9" stroke={primary} strokeWidth="2" />
+        <path d="M108 184 H157 V216 H108 Z" fill={border} stroke={primary} strokeWidth="2" />
+        <path d="M132.5 184 V216 M108 200 H157" stroke={primary} strokeWidth="1.5" />
+        <path d="M177 184 H211 V242 H177 Z" fill={secondary} />
+        <circle cx="203" cy="215" r="2" fill={canvas} />
+
+        <path d="M86 147 L98 111 H222 L234 147 C232 159 213 161 207 151 C201 161 181 161 175 151 C169 161 149 161 143 151 C137 161 117 161 111 151 C102 160 85 157 86 147 Z" fill={primary} />
+        <path d="M105 112 L96 148 H112 L121 112 Z M137 112 L132 151 H149 L151 112 Z M169 112 L170 151 H187 L183 112 Z M201 112 L207 151 H223 L215 112 Z" fill="#fffdf9" />
+
+        <path d="M47 241 C44 224 45 204 43 185" stroke={positive} strokeWidth="3" strokeLinecap="round" />
+        <path d="M44 210 C27 207 20 195 25 185 C38 188 45 198 44 210 Z M45 222 C59 217 67 206 62 197 C51 200 44 210 45 222 Z" stroke={positive} strokeWidth="2.5" strokeLinecap="round" />
+        <path d="M34 242 H54 L51 254 H37 Z" fill={secondary} />
+
+        <circle cx="33" cy="99" r="3" fill={positive} />
+        <circle cx="273" cy="171" r="2.5" fill={primary} />
+        <path d="M271 122 L275 130 L283 134 L275 138 L271 146 L267 138 L259 134 L267 130 Z" fill={secondary} />
+        <path d="M49 258 H271" stroke={primary} strokeWidth="1.5" />
+      </svg>
+    </div>
+  );
+}
+
 /**
  * Ilustración botánica minimalista para esquinas.
  * // [ESPACIO PREPARADO PARA SVG DE FIGMA]: Reemplazar por archivo .svg de esquina botánica exportado de Figma.

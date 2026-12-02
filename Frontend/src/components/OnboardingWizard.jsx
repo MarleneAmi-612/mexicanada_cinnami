@@ -18,7 +18,8 @@
 import { ArrowLeft, ArrowRight, Delete, Mic, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { THEME_CONFIG } from '../config/themeConfig';
-import { BotanicalCorner, CenefaTrim } from './ArtisanalDecorations';
+import { StorefrontIllustration } from './ArtisanalDecorations';
+import BrandLogo from './BrandLogo';
 
 const TOTAL_STEPS = 4;
 
@@ -195,270 +196,344 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
     }, 1400);
   };
 
-  const progressPercent = (step / TOTAL_STEPS) * 100;
+  const stepLabels = ['Tu negocio', 'Tu nombre', 'Tu PIN', 'Tu asistente'];
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-canvas text-[#2C221E]">
-      <CenefaTrim position="top" />
+    <div className="flex min-h-screen flex-col bg-canvas text-[#2C221E]">
+      <header className="relative z-10 flex w-full items-center px-5 pt-3 sm:px-8 lg:px-12">
+        <BrandLogo variant="horizontal" className="!h-16 !w-44 sm:!h-[4.5rem] sm:!w-52" />
+      </header>
 
-      <main className="flex-1 flex flex-col items-center justify-center px-5 py-6 sm:py-10">
-        <div className="w-full max-w-md relative bg-[#fff8ee] border border-[#E5D0B4] rounded-3xl px-6 py-7 sm:px-8 sm:py-9 shadow-sm overflow-hidden">
-          <BotanicalCorner corner="bottom-right" />
-
-          {/* Barra superior: Atrás + Indicador Paso X de 4 */}
-          <div className="relative z-10 mb-6">
-            <div className="flex items-center justify-between mb-3">
-              <button
-                type="button"
-                onClick={handleBack}
-                className="min-h-[44px] px-3 -ml-2 inline-flex items-center gap-1.5 font-ui text-sm font-bold text-[#6A5B53] hover:text-[#2C221E] rounded-xl cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                <span>{copy.onboarding.backButton}</span>
-              </button>
-
-              <span className="font-ui text-sm font-bold tabular-nums text-[#163a96]">
-                Paso {step} de {TOTAL_STEPS}
-              </span>
+      <main className="flex w-full flex-1 items-stretch">
+        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 lg:grid-cols-[0.9fr_1.1fr]">
+          <section className="flex flex-col items-center justify-center border-b border-[#E5D0B4]/70 px-6 py-5 text-center sm:px-10 lg:border-b-0 lg:border-r lg:px-12 lg:py-8">
+            <p className="mb-3 font-ui text-[10px] font-bold tracking-[0.24em] text-[#094909] sm:text-xs">
+              POCO A POCO, A TU MANERA
+            </p>
+            <StorefrontIllustration className="mb-3 w-[min(56vw,220px)] sm:w-[min(38vw,260px)] lg:mb-5 lg:w-[min(28vw,300px)]" />
+            <h2 className="max-w-md font-editorial text-2xl font-semibold leading-tight text-[#2C221E] text-balance sm:text-3xl lg:text-4xl">
+              Las grandes historias empiezan en pequeño.
+            </h2>
+            <p className="mt-3 max-w-sm font-ui text-xs leading-relaxed text-[#6A5B53] sm:text-sm sm:leading-6">
+              Demos juntos el primer paso. Una pregunta a la vez, sin prisas ni complicaciones.
+            </p>
+            <div className="mt-5 flex h-4 w-4 rotate-45 items-center justify-center bg-[#163a96]" aria-hidden="true">
+              <span className="h-2 w-2 rounded-full bg-[#a6160b]" />
             </div>
+          </section>
 
-            <div className="w-full h-2 rounded-full bg-[#E5D0B4]/60 overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${progressPercent}%`,
-                  backgroundColor: colors.primary,
-                }}
-              />
-            </div>
-          </div>
-
-          <form onSubmit={handleNext} className="relative z-10 flex flex-col gap-6 animate-gentle-pop" key={step}>
-            {/* PASO 1: Nombre del negocio */}
-            {step === 1 && (
-              <>
-                <div>
-                  <h1 className="font-editorial text-3xl font-semibold leading-tight text-[#2C221E] text-balance">
-                    {copy.onboarding.steps.businessName.titleLead}{' '}
-                    <em className="italic" style={{ color: colors.secondary }}>
-                      {copy.onboarding.steps.businessName.titleAccent}
-                    </em>
-                  </h1>
-                  <p className="font-ui text-sm text-[#6A5B53] mt-2">
-                    {copy.onboarding.steps.businessName.helper}
-                  </p>
+          <section className="flex min-w-0 flex-col justify-center px-5 py-6 sm:px-10 sm:py-8 lg:px-16 lg:py-8">
+            <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col">
+              <div className="mb-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={handleBack}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg pr-3 font-ui text-sm font-bold text-[#163a96] hover:text-[#a6160b] cursor-pointer"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>{copy.onboarding.backButton}</span>
+                  </button>
+                  <span className="font-ui text-xs font-semibold tabular-nums text-[#6A5B53] sm:text-sm">
+                    Paso {step} de {TOTAL_STEPS}
+                  </span>
                 </div>
 
-                <input
-                  type="text"
-                  autoFocus
-                  value={businessName}
-                  onChange={(e) => setBusinessName(e.target.value)}
-                  placeholder={copy.onboarding.steps.businessName.placeholder}
-                  className="w-full min-h-[60px] px-4 py-3.5 rounded-2xl bg-[#fffdf9] border-2 border-[#E5D0B4] focus:border-[#163a96] focus:outline-none font-ui text-xl text-[#2C221E] placeholder:text-[#6A5B53]/55"
-                />
-              </>
-            )}
-
-            {/* PASO 2: Nombre de pila del usuario */}
-            {step === 2 && (
-              <>
-                <div>
-                  <h1 className="font-editorial text-3xl font-semibold leading-tight text-[#2C221E] text-balance">
-                    {copy.onboarding.steps.ownerName.titleLead}{' '}
-                    <em className="italic" style={{ color: colors.secondary }}>
-                      {copy.onboarding.steps.ownerName.titleAccent}
-                    </em>
-                  </h1>
-                  <p className="font-ui text-sm text-[#6A5B53] mt-2">
-                    {copy.onboarding.steps.ownerName.helper}
-                  </p>
-                </div>
-
-                <input
-                  type="text"
-                  autoFocus
-                  value={ownerName}
-                  onChange={(e) => setOwnerName(e.target.value)}
-                  placeholder={copy.onboarding.steps.ownerName.placeholder}
-                  className="w-full min-h-[60px] px-4 py-3.5 rounded-2xl bg-[#fffdf9] border-2 border-[#E5D0B4] focus:border-[#163a96] focus:outline-none font-ui text-xl text-[#2C221E] placeholder:text-[#6A5B53]/55"
-                />
-              </>
-            )}
-
-            {/* PASO 3: Pantalla exclusiva de PIN de 4 dígitos visibles */}
-            {step === 3 && (
-              <>
-                <div className="text-center">
-                  <h1 className="font-editorial text-2xl sm:text-3xl font-semibold leading-tight text-[#2C221E] text-balance">
-                    {copy.onboarding.steps.pinSetup.titleLead}{' '}
-                    <em className="italic" style={{ color: colors.secondary }}>
-                      {copy.onboarding.steps.pinSetup.titleAccent}
-                    </em>
-                  </h1>
-                  <p className="font-ui text-base font-bold text-[#2C221E] mt-2">
-                    {copy.onboarding.steps.pinSetup.subtitle}
-                  </p>
-                  <p className="font-ui text-xs text-[#6A5B53] mt-1">
-                    {copy.onboarding.steps.pinSetup.helper}
-                  </p>
-                </div>
-
-                {/* 4 casillas grandes e independientes con dígitos visibles */}
-                <div className="grid grid-cols-4 gap-3 max-w-[280px] mx-auto">
-                  {pinDigits.map((digit, index) => (
-                    <input
+                <div
+                  className="grid grid-cols-4 gap-2"
+                  role="progressbar"
+                  aria-label={`Progreso del registro: paso ${step} de ${TOTAL_STEPS}`}
+                  aria-valuemin={1}
+                  aria-valuemax={TOTAL_STEPS}
+                  aria-valuenow={step}
+                  aria-valuetext={`Paso ${step} de ${TOTAL_STEPS}`}
+                >
+                  {Array.from({ length: TOTAL_STEPS }, (_, index) => (
+                    <span
                       key={index}
-                      ref={(el) => {
-                        pinInputRefs.current[index] = el;
-                      }}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={1}
-                      aria-label={`Dígito ${index + 1} del PIN`}
-                      value={digit}
-                      onChange={(e) => handlePinBoxChange(index, e.target.value)}
-                      onKeyDown={(e) => handlePinKeyDown(index, e)}
-                      className={`h-16 w-full rounded-2xl border-2 text-center font-ui text-3xl font-bold tabular-nums focus:outline-none transition-colors ${
-                        digit
-                          ? 'bg-[#fffdf9] border-[#163a96] text-[#163a96]'
-                          : 'bg-[#fffdf9] border-[#E5D0B4] text-[#2C221E] focus:border-[#a6160b]'
+                      className={`h-1.5 rounded-full transition-colors duration-300 ${
+                        index < step ? 'bg-[#163a96]' : 'bg-[#E5D0B4]'
                       }`}
                     />
                   ))}
                 </div>
+              </div>
 
-                {/* Teclado numérico táctil cómodo */}
-                <div className="grid grid-cols-3 gap-2 max-w-[280px] mx-auto w-full">
-                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'].map((k) => {
-                    if (k === 'clear') {
-                      return (
-                        <button
-                          key="clear"
-                          type="button"
-                          onClick={() => setPinDigits(['', '', '', ''])}
-                          className="min-h-[50px] rounded-xl bg-[#ffeed7]/80 border border-[#E5D0B4] font-ui text-sm font-bold text-[#6A5B53] active:scale-[0.96] cursor-pointer"
-                        >
-                          Limpiar
-                        </button>
-                      );
-                    }
-                    if (k === 'back') {
-                      return (
-                        <button
-                          key="back"
-                          type="button"
-                          onClick={handleKeypadBackspace}
-                          aria-label="Borrar dígito"
-                          className="min-h-[50px] rounded-xl bg-[#ffeed7]/80 border border-[#E5D0B4] flex items-center justify-center text-[#2C221E] active:scale-[0.96] cursor-pointer"
-                        >
-                          <Delete className="w-5 h-5" aria-hidden="true" />
-                        </button>
-                      );
-                    }
-                    return (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => handleKeypadDigit(k)}
-                        className="min-h-[50px] rounded-xl bg-[#fffdf9] border border-[#E5D0B4] font-ui text-xl font-bold tabular-nums text-[#2C221E] hover:border-[#163a96] active:scale-[0.96] cursor-pointer"
-                      >
-                        {k}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-
-            {/* PASO 4: La charla con la IA */}
-            {step === 4 && (
-              <>
-                <div>
-                  <h1 className="font-editorial text-2xl sm:text-3xl font-semibold leading-tight text-[#2C221E] text-balance">
-                    {copy.onboarding.steps.aiDiscovery.titleLead}{' '}
-                    <em className="italic" style={{ color: colors.secondary }}>
-                      {copy.onboarding.steps.aiDiscovery.titleAccent}
-                    </em>
-                  </h1>
-                </div>
-
-                {/* Botón grande de micrófono */}
-                <button
-                  type="button"
-                  onClick={handleVoiceToggle}
-                  className={`w-full min-h-[64px] px-5 py-3.5 rounded-2xl border-2 flex items-center justify-center gap-3 font-ui text-base font-bold transition-all cursor-pointer active:scale-[0.98] ${
-                    isListening
-                      ? 'bg-[#a6160b] border-[#a6160b] text-white'
-                      : 'bg-[#fffdf9] border-[#163a96] text-[#163a96] hover:bg-[#163a96]/5'
-                  }`}
-                >
-                  {isListening ? (
-                    <Square className="w-5 h-5 fill-current" aria-hidden="true" />
-                  ) : (
-                    <Mic className="w-6 h-6" aria-hidden="true" />
-                  )}
-                  <span>
-                    {isListening
-                      ? copy.onboarding.steps.aiDiscovery.micListeningLabel
-                      : copy.onboarding.steps.aiDiscovery.micIdleLabel}
-                  </span>
-                </button>
-
-                <textarea
-                  rows={3}
-                  value={promptText}
-                  onChange={(e) => setPromptText(e.target.value)}
-                  placeholder={copy.onboarding.steps.aiDiscovery.placeholder}
-                  className="w-full p-4 rounded-2xl bg-[#fffdf9] border-2 border-[#E5D0B4] focus:border-[#163a96] focus:outline-none font-ui text-base text-[#2C221E] placeholder:text-[#6A5B53]/60 resize-none"
-                />
-
-                {/* 3 etiquetas tocables (Quick Prompts) */}
-                <div>
-                  <p className="font-ui text-xs font-bold text-[#6A5B53] mb-2">
-                    {copy.onboarding.steps.aiDiscovery.micHint}
+              <form onSubmit={handleNext} className="flex flex-1 flex-col animate-gentle-pop" key={step}>
+                <div className="mb-5">
+                  <p className="mb-3 font-ui text-[10px] font-bold uppercase tracking-[0.18em] text-[#a6160b]">
+                    0{step} <span className="mx-1.5 text-[#a6160b]/50">—</span> {stepLabels[step - 1]}
                   </p>
-                  <div className="flex flex-col gap-2">
-                    {copy.onboarding.quickPrompts.map((quickPrompt) => {
-                      const isSelected = promptText.trim() === quickPrompt;
-                      return (
+
+                  {step === 1 && (
+                    <div className="space-y-5">
+                      <div>
+                        <h1 className="font-editorial text-3xl font-semibold leading-tight text-[#2C221E] text-balance sm:text-4xl">
+                          {copy.onboarding.steps.businessName.titleLead}{' '}
+                          <em className="italic" style={{ color: colors.secondary }}>
+                            {copy.onboarding.steps.businessName.titleAccent}
+                          </em>
+                        </h1>
+                        <p className="mt-2 font-ui text-sm leading-relaxed text-[#6A5B53]">
+                          {copy.onboarding.steps.businessName.helper}
+                        </p>
+                      </div>
+                      <div>
+                        <label htmlFor="business-name" className="mb-2 block font-ui text-sm font-bold text-[#2C221E]">
+                          Nombre del negocio
+                        </label>
+                        <input
+                          id="business-name"
+                          type="text"
+                          autoFocus
+                          value={businessName}
+                          onChange={(e) => setBusinessName(e.target.value)}
+                          placeholder={copy.onboarding.steps.businessName.placeholder}
+                          className="min-h-[56px] w-full rounded-xl border border-[#D8C5AE] bg-[#fffaf4] px-4 py-3 font-ui text-base text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:border-[#163a96] focus:outline-none focus:ring-2 focus:ring-[#163a96]/15"
+                        />
+                        <p className="mt-2 font-ui text-xs text-[#6A5B53]">Puedes cambiarlo después. Lo importante es comenzar.</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {step === 2 && (
+                    <div className="space-y-5">
+                      <div>
+                        <h1 className="font-editorial text-3xl font-semibold leading-tight text-[#2C221E] text-balance sm:text-4xl">
+                          {copy.onboarding.steps.ownerName.titleLead}{' '}
+                          <em className="italic" style={{ color: colors.secondary }}>
+                            {copy.onboarding.steps.ownerName.titleAccent}
+                          </em>
+                        </h1>
+                        <p className="mt-2 font-ui text-sm leading-relaxed text-[#6A5B53]">
+                          {copy.onboarding.steps.ownerName.helper}
+                        </p>
+                      </div>
+                      <div>
+                        <label htmlFor="owner-name" className="mb-2 block font-ui text-sm font-bold text-[#2C221E]">
+                          Tu nombre de pila
+                        </label>
+                        <input
+                          id="owner-name"
+                          type="text"
+                          autoFocus
+                          value={ownerName}
+                          onChange={(e) => setOwnerName(e.target.value)}
+                          placeholder={copy.onboarding.steps.ownerName.placeholder}
+                          className="min-h-[56px] w-full rounded-xl border border-[#D8C5AE] bg-[#fffaf4] px-4 py-3 font-ui text-base text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:border-[#163a96] focus:outline-none focus:ring-2 focus:ring-[#163a96]/15"
+                        />
+                        <p className="mt-2 font-ui text-xs text-[#6A5B53]">Solo tu nombre, así nos hablamos de tú.</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {step === 3 && (
+                    <div className="space-y-4">
+                      <div>
+                        <h1 className="font-editorial text-3xl font-semibold leading-tight text-[#2C221E] text-balance sm:text-4xl">
+                          {copy.onboarding.steps.pinSetup.titleLead}{' '}
+                          <em className="italic" style={{ color: colors.secondary }}>
+                            {copy.onboarding.steps.pinSetup.titleAccent}
+                          </em>
+                        </h1>
+                        <p className="mt-2 font-ui text-sm text-[#6A5B53]">{copy.onboarding.steps.pinSetup.helper}</p>
+                      </div>
+
+                      <div>
+                        <p className="mb-2 font-ui text-sm font-bold text-[#2C221E]">
+                          {copy.onboarding.steps.pinSetup.subtitle}
+                        </p>
+                        <div className="grid max-w-[360px] grid-cols-4 gap-2.5">
+                          {pinDigits.map((digit, index) => (
+                            <input
+                              key={index}
+                              ref={(el) => {
+                                pinInputRefs.current[index] = el;
+                              }}
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={1}
+                              aria-label={`Dígito ${index + 1} del PIN`}
+                              value={digit}
+                              onChange={(e) => handlePinBoxChange(index, e.target.value)}
+                              onKeyDown={(e) => handlePinKeyDown(index, e)}
+                              className={`h-14 w-full rounded-xl border text-center font-ui text-2xl font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#163a96]/15 ${
+                                digit
+                                  ? 'border-[#163a96] bg-[#fffaf4] text-[#163a96]'
+                                  : 'border-[#D8C5AE] bg-[#fffaf4] text-[#2C221E] focus:border-[#163a96]'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <p className="mt-2 font-ui text-xs text-[#6A5B53]">Este PIN de prueba solo se guarda en esta sesión.</p>
+                      </div>
+
+                      <div className="grid max-w-[440px] grid-cols-3 gap-2">
+                        {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'].map((k) => {
+                          if (k === 'clear') {
+                            return (
+                              <button
+                                key="clear"
+                                type="button"
+                                onClick={() => setPinDigits(['', '', '', ''])}
+                                className="min-h-[44px] rounded-xl border border-[#E5D0B4] bg-[#fffaf4] font-ui text-xs font-bold text-[#6A5B53] hover:border-[#163a96] active:scale-[0.97] cursor-pointer"
+                              >
+                                Borrar todo
+                              </button>
+                            );
+                          }
+                          if (k === 'back') {
+                            return (
+                              <button
+                                key="back"
+                                type="button"
+                                onClick={handleKeypadBackspace}
+                                aria-label="Borrar dígito"
+                                className="flex min-h-[44px] items-center justify-center rounded-xl border border-[#E5D0B4] bg-[#fffaf4] text-[#163a96] hover:border-[#163a96] active:scale-[0.97] cursor-pointer"
+                              >
+                                <Delete className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            );
+                          }
+                          return (
+                            <button
+                              key={k}
+                              type="button"
+                              onClick={() => handleKeypadDigit(k)}
+                              className="min-h-[44px] rounded-xl border border-[#E5D0B4] bg-[#fffaf4] font-ui text-lg font-bold tabular-nums text-[#163a96] hover:border-[#163a96] active:scale-[0.97] cursor-pointer"
+                            >
+                              {k}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {step === 4 && (
+                    <div className="space-y-4">
+                      <div>
+                        <h1 className="font-editorial text-3xl font-semibold leading-tight text-[#2C221E] text-balance sm:text-4xl">
+                          {copy.onboarding.steps.aiDiscovery.titleLead}{' '}
+                          <em className="italic" style={{ color: colors.secondary }}>
+                            {copy.onboarding.steps.aiDiscovery.titleAccent}
+                          </em>
+                        </h1>
+                        <p className="mt-2 font-ui text-sm text-[#6A5B53]">
+                          Tu asistente te acompaña. Escribe una idea o cuéntala con tu voz.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-center">
                         <button
-                          key={quickPrompt}
                           type="button"
-                          onClick={() => setPromptText(quickPrompt)}
-                          className={`w-full min-h-[44px] text-left px-4 py-2.5 rounded-xl border font-ui text-sm transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#163a96] border-[#163a96] text-white font-bold'
-                              : 'bg-[#fffdf9] border-[#E5D0B4] text-[#2C221E] hover:border-[#163a96]'
+                          onClick={handleVoiceToggle}
+                          aria-label={
+                            isListening
+                              ? copy.onboarding.steps.aiDiscovery.micListeningLabel
+                              : copy.onboarding.steps.aiDiscovery.micIdleLabel
+                          }
+                          className={`flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-[#fffaf4] shadow-[0_0_0_1px_#D8C5AE,0_5px_16px_#2C221E1A] transition-all cursor-pointer active:scale-[0.96] ${
+                            isListening ? 'bg-[#a6160b] text-white' : 'bg-[#163a96] text-white hover:bg-[#102d78]'
                           }`}
                         >
-                          “{quickPrompt}”
+                          {isListening ? (
+                            <Square className="h-5 w-5 fill-current" aria-hidden="true" />
+                          ) : (
+                            <Mic className="h-5 w-5" aria-hidden="true" />
+                          )}
                         </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
+                        <span className="mt-2 font-ui text-xs text-[#6A5B53]">
+                          {isListening
+                            ? copy.onboarding.steps.aiDiscovery.micListeningLabel
+                            : copy.onboarding.steps.aiDiscovery.micIdleLabel}
+                        </span>
+                      </div>
 
-            <button
-              type="submit"
-              disabled={!canContinue()}
-              className="w-full min-h-[54px] px-6 py-3.5 rounded-2xl text-white font-ui text-lg font-bold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
-              style={{ backgroundColor: colors.primary }}
-            >
-              <span>
-                {step === TOTAL_STEPS
-                  ? copy.onboarding.steps.aiDiscovery.analyzeCta
-                  : copy.onboarding.continueButton}
-              </span>
-              <ArrowRight className="w-5 h-5" aria-hidden="true" />
-            </button>
-          </form>
+                      <div className="rounded-xl border border-[#E5D0B4] bg-[#fffaf4] p-3.5">
+                        <p className="mb-1 font-ui text-[10px] font-bold uppercase tracking-wide text-[#094909]">
+                          Asistente de muestra
+                        </p>
+                        <p className="font-ui text-sm leading-relaxed text-[#6A5B53]">
+                          ¡Hola, {ownerName.trim() || 'amiga'}! ¿Qué te gustaría hacer primero en tu negocio?
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="mb-2 font-ui text-xs font-bold text-[#2C221E]">
+                          {copy.onboarding.steps.aiDiscovery.micHint}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {copy.onboarding.quickPrompts.map((quickPrompt) => {
+                            const isSelected = promptText.trim() === quickPrompt;
+                            return (
+                              <button
+                                key={quickPrompt}
+                                type="button"
+                                onClick={() => setPromptText(quickPrompt)}
+                                className={`min-h-[38px] rounded-lg border px-3 py-2 text-left font-ui text-xs transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? 'border-[#163a96] bg-[#163a96] text-white'
+                                    : 'border-[#E5D0B4] bg-transparent text-[#163a96] hover:border-[#163a96]'
+                                }`}
+                              >
+                                {quickPrompt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label htmlFor="business-prompt" className="mb-2 block font-ui text-xs font-bold text-[#2C221E]">
+                          Tu mensaje
+                        </label>
+                        <textarea
+                          id="business-prompt"
+                          rows={2}
+                          value={promptText}
+                          onChange={(e) => setPromptText(e.target.value)}
+                          placeholder={copy.onboarding.steps.aiDiscovery.placeholder}
+                          className="w-full rounded-xl border border-[#D8C5AE] bg-[#fffaf4] p-3.5 font-ui text-sm text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:border-[#163a96] focus:outline-none focus:ring-2 focus:ring-[#163a96]/15 resize-y"
+                        />
+                        <p className="mt-1.5 font-ui text-[11px] leading-relaxed text-[#6A5B53]">
+                          Respuesta de ejemplo, no de una IA conectada. El dictado usa el servicio de voz del navegador.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={!canContinue()}
+                  className="mt-auto flex min-h-[50px] w-full items-center justify-between rounded-xl px-5 py-3 font-ui text-sm font-bold text-white transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99]"
+                  style={{ backgroundColor: colors.primary }}
+                >
+                  <span>
+                    {step === TOTAL_STEPS
+                      ? copy.onboarding.steps.aiDiscovery.analyzeCta
+                      : copy.onboarding.continueButton}
+                  </span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <p className="mt-3 text-center font-ui text-xs text-[#6A5B53]">
+                  No necesitas tenerlo todo resuelto para empezar.
+                </p>
+              </form>
+            </div>
+          </section>
         </div>
       </main>
 
-      <CenefaTrim position="bottom" />
+      <footer className="flex w-full flex-col items-center border-t border-[#E5D0B4]/70 px-4 py-3 text-center">
+        <p className="font-ui text-[10px] font-semibold tracking-[0.16em] text-[#6A5B53]">
+          CON CALMA Y CON RAÍCES
+        </p>
+        <p className="mt-1.5 font-ui text-xs text-[#6A5B53]">
+          Demo local · Tus datos solo viven en esta sesión.
+        </p>
+      </footer>
     </div>
   );
 }

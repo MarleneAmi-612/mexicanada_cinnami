@@ -15,8 +15,9 @@
  * Todos los textos, placeholders y quick prompts viven en THEME_CONFIG.copy.onboarding.
  */
 
-import { ArrowLeft, ArrowRight, Delete, Mic, Square } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Delete, LoaderCircle, Mic, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { validateOnboardingStep } from '../config/onboardingValidation';
 import { THEME_CONFIG } from '../config/themeConfig';
 import { StorefrontIllustration } from './ArtisanalDecorations';
 import BrandLogo from './BrandLogo';
@@ -25,18 +26,35 @@ const TOTAL_STEPS = 4;
 
 export default function OnboardingWizard({ initialData, onBackToWelcome, onComplete }) {
   const [step, setStep] = useState(1);
-  const [businessName, setBusinessName] = useState(initialData?.businessName || '');
-  const [ownerName, setOwnerName] = useState(initialData?.ownerName || '');
+  const [businessName, setBusinessName] = useState(
+    initialData?.businessName === THEME_CONFIG.brand.defaultBusinessName
+      ? ''
+      : initialData?.businessName || ''
+  );
+  const [ownerName, setOwnerName] = useState(
+    initialData?.ownerName === THEME_CONFIG.brand.defaultOwnerName
+      ? ''
+      : initialData?.ownerName || ''
+  );
   const [pinDigits, setPinDigits] = useState(['', '', '', '']);
   const [promptText, setPromptText] = useState(initialData?.prompt || '');
   const [isListening, setIsListening] = useState(false);
+  const [validationAttempted, setValidationAttempted] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [isAdvancing, setIsAdvancing] = useState(false);
 
+  const businessNameInputRef = useRef(null);
+  const ownerNameInputRef = useRef(null);
   const pinInputRefs = useRef([]);
   const recognitionRef = useRef(null);
+  const completionTimeoutRef = useRef(null);
   const { copy, colors } = THEME_CONFIG;
 
   useEffect(() => {
     return () => {
+      if (completionTimeoutRef.current) {
+        clearTimeout(completionTimeoutRef.current);
+      }
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -47,7 +65,19 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.matchMedia('(pointer: coarse)').matches) {
+      return;
+    }
+
+    if (step === 1) businessNameInputRef.current?.focus({ preventScroll: true });
+    if (step === 2) ownerNameInputRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
   const handleBack = () => {
+    if (isAdvancing) return;
+    setValidationAttempted(false);
+    setSuccessMessage('');
     if (step === 1) {
       onBackToWelcome();
     } else {
@@ -56,32 +86,74 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
   };
 
   const fullPin = pinDigits.join('');
-  const isPinComplete = pinDigits.every((d) => d !== '');
-
-  const canContinue = () => {
-    if (step === 1) return businessName.trim().length >= 2;
-    if (step === 2) return ownerName.trim().length >= 2;
-    if (step === 3) return isPinComplete;
-    if (step === 4) return promptText.trim().length >= 3;
-    return false;
-  };
+  const validationError = validationAttempted
+    ? validateOnboardingStep(step, {
+        businessName,
+        ownerName,
+        pin: fullPin,
+        prompt: promptText,
+      })
+    : '';
+  const successFeedback = isAdvancing ? (
+    <p
+      role="status"
+      aria-live="polite"
+      className="mt-2 flex items-center gap-2 font-ui text-xs font-semibold text-[#094909]"
+    >
+      <span>{successMessage}</span>
+      <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+    </p>
+  ) : null;
 
   const handleNext = (e) => {
     if (e) e.preventDefault();
-    if (!canContinue()) return;
+    if (isAdvancing) return;
+    const error = validateOnboardingStep(step, {
+      businessName,
+      ownerName,
+      pin: fullPin,
+      prompt: promptText,
+    });
+    if (error) {
+      setValidationAttempted(true);
+      return;
+    }
+    setValidationAttempted(false);
+    setSuccessMessage(copy.onboarding.successMessages[step - 1]);
+    setIsAdvancing(true);
 
-    if (step < TOTAL_STEPS) {
-      setStep((prev) => prev + 1);
-    } else {
+    const collectedData = {
+      businessName: businessName.trim(),
+      ownerName: ownerName.trim(),
+      pin: fullPin,
+      prompt: promptText.trim(),
+    };
+
+    completionTimeoutRef.current = window.setTimeout(() => {
+      setIsAdvancing(false);
+      setSuccessMessage('');
+      if (step < TOTAL_STEPS) {
+        setStep((prev) => prev + 1);
+        return;
+      }
+
       // TODO: CONECTAR BACKEND NODE.JS - POST /api/onboarding/register
       // Body esperado: { businessName, ownerName, pin, prompt }
-      onComplete({
-        businessName: businessName.trim(),
-        ownerName: ownerName.trim(),
-        pin: fullPin,
-        prompt: promptText.trim(),
-      });
-    }
+      onComplete(collectedData);
+    }, 2000);
+  };
+
+  const handlePinPaste = (index, e) => {
+    const pastedDigits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4 - index);
+    if (!pastedDigits) return;
+
+    e.preventDefault();
+    const updated = [...pinDigits];
+    pastedDigits.split('').forEach((digit, offset) => {
+      updated[index + offset] = digit;
+    });
+    setPinDigits(updated);
+    pinInputRefs.current[Math.min(3, index + pastedDigits.length)]?.focus();
   };
 
   // Manejo de casillas individuales OTP/PIN con auto-avance
@@ -206,7 +278,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
 
       <main className="flex w-full flex-1 items-stretch">
         <div className="mx-auto grid w-full max-w-7xl grid-cols-1 lg:grid-cols-[0.9fr_1.1fr]">
-          <section className="flex flex-col items-center justify-center border-b border-[#E5D0B4]/70 px-6 py-5 text-center sm:px-10 lg:border-b-0 lg:border-r lg:px-12 lg:py-8">
+          <section className="hidden flex-col items-center justify-center border-b border-[#E5D0B4]/70 px-6 py-5 text-center sm:px-10 lg:flex lg:border-b-0 lg:border-r lg:px-12 lg:py-8">
             <p className="mb-3 font-ui text-[10px] font-bold tracking-[0.24em] text-[#094909] sm:text-xs">
               POCO A POCO, A TU MANERA
             </p>
@@ -229,7 +301,8 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                   <button
                     type="button"
                     onClick={handleBack}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg pr-3 font-ui text-sm font-bold text-[#163a96] hover:text-[#a6160b] cursor-pointer"
+                    disabled={isAdvancing}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg pr-3 font-ui text-sm font-bold text-[#163a96] hover:text-[#a6160b] disabled:cursor-wait disabled:opacity-60 cursor-pointer"
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                     <span>{copy.onboarding.backButton}</span>
@@ -253,14 +326,14 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                       key={index}
                       className={`h-1.5 rounded-full transition-colors duration-300 ${
                         index < step ? 'bg-[#163a96]' : 'bg-[#E5D0B4]'
-                      }`}
+                      } ${index === step - 1 ? 'animate-onboarding-progress' : ''}`}
                     />
                   ))}
                 </div>
               </div>
 
-              <form onSubmit={handleNext} className="flex flex-1 flex-col animate-gentle-pop" key={step}>
-                <div className="mb-5">
+              <form onSubmit={handleNext} noValidate className="flex flex-1 flex-col animate-onboarding-step" key={step}>
+                <div className={`mb-5 ${step === 3 ? 'text-center' : ''}`}>
                   <p className="mb-3 font-ui text-[10px] font-bold uppercase tracking-[0.18em] text-[#a6160b]">
                     0{step} <span className="mx-1.5 text-[#a6160b]/50">—</span> {stepLabels[step - 1]}
                   </p>
@@ -283,15 +356,28 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                           Nombre del negocio
                         </label>
                         <input
+                          ref={businessNameInputRef}
                           id="business-name"
                           type="text"
-                          autoFocus
+                          disabled={isAdvancing}
+                          maxLength={60}
                           value={businessName}
                           onChange={(e) => setBusinessName(e.target.value)}
                           placeholder={copy.onboarding.steps.businessName.placeholder}
-                          className="min-h-[56px] w-full rounded-xl border border-[#D8C5AE] bg-[#fffaf4] px-4 py-3 font-ui text-base text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:border-[#163a96] focus:outline-none focus:ring-2 focus:ring-[#163a96]/15"
+                          aria-invalid={Boolean(validationError)}
+                          aria-describedby={validationError ? 'business-name-error' : undefined}
+                          className={`min-h-[56px] w-full rounded-xl border bg-[#fffaf4] px-4 py-3 font-ui text-base text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:outline-none focus:ring-2 focus:ring-[#163a96]/15 ${
+                            validationError ? 'border-[#a6160b]' : 'border-[#D8C5AE] focus:border-[#163a96]'
+                          }`}
                         />
-                        <p className="mt-2 font-ui text-xs text-[#6A5B53]">Puedes cambiarlo después. Lo importante es comenzar.</p>
+                        {validationError ? (
+                          <p id="business-name-error" role="alert" className="mt-2 font-ui text-xs text-[#a6160b]">
+                            {validationError}
+                          </p>
+                        ) : (
+                          <p className="mt-2 font-ui text-xs text-[#6A5B53]">Puedes cambiarlo después. Lo importante es comenzar.</p>
+                        )}
+                        {successFeedback}
                       </div>
                     </div>
                   )}
@@ -314,21 +400,34 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                           Tu nombre de pila
                         </label>
                         <input
+                          ref={ownerNameInputRef}
                           id="owner-name"
                           type="text"
-                          autoFocus
+                          disabled={isAdvancing}
+                          maxLength={40}
                           value={ownerName}
                           onChange={(e) => setOwnerName(e.target.value)}
                           placeholder={copy.onboarding.steps.ownerName.placeholder}
-                          className="min-h-[56px] w-full rounded-xl border border-[#D8C5AE] bg-[#fffaf4] px-4 py-3 font-ui text-base text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:border-[#163a96] focus:outline-none focus:ring-2 focus:ring-[#163a96]/15"
+                          aria-invalid={Boolean(validationError)}
+                          aria-describedby={validationError ? 'owner-name-error' : undefined}
+                          className={`min-h-[56px] w-full rounded-xl border bg-[#fffaf4] px-4 py-3 font-ui text-base text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:outline-none focus:ring-2 focus:ring-[#163a96]/15 ${
+                            validationError ? 'border-[#a6160b]' : 'border-[#D8C5AE] focus:border-[#163a96]'
+                          }`}
                         />
-                        <p className="mt-2 font-ui text-xs text-[#6A5B53]">Solo tu nombre, así nos hablamos de tú.</p>
+                        {validationError ? (
+                          <p id="owner-name-error" role="alert" className="mt-2 font-ui text-xs text-[#a6160b]">
+                            {validationError}
+                          </p>
+                        ) : (
+                          <p className="mt-2 font-ui text-xs text-[#6A5B53]">Solo tu nombre, así nos hablamos de tú.</p>
+                        )}
+                        {successFeedback}
                       </div>
                     </div>
                   )}
 
                   {step === 3 && (
-                    <div className="space-y-4">
+                    <div className="mx-auto w-full max-w-[440px] space-y-4">
                       <div>
                         <h1 className="font-editorial text-3xl font-semibold leading-tight text-[#2C221E] text-balance sm:text-4xl">
                           {copy.onboarding.steps.pinSetup.titleLead}{' '}
@@ -343,38 +442,54 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                         <p className="mb-2 font-ui text-sm font-bold text-[#2C221E]">
                           {copy.onboarding.steps.pinSetup.subtitle}
                         </p>
-                        <div className="grid max-w-[360px] grid-cols-4 gap-2.5">
+                        <div className="mx-auto grid max-w-[360px] grid-cols-4 gap-2.5">
                           {pinDigits.map((digit, index) => (
                             <input
                               key={index}
+                              disabled={isAdvancing}
                               ref={(el) => {
                                 pinInputRefs.current[index] = el;
                               }}
                               type="text"
                               inputMode="numeric"
+                              autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                              pattern="[0-9]*"
                               maxLength={1}
                               aria-label={`Dígito ${index + 1} del PIN`}
                               value={digit}
                               onChange={(e) => handlePinBoxChange(index, e.target.value)}
                               onKeyDown={(e) => handlePinKeyDown(index, e)}
+                              onPaste={(e) => handlePinPaste(index, e)}
+                              aria-invalid={Boolean(validationError)}
+                              aria-describedby={validationError ? 'pin-error' : undefined}
                               className={`h-14 w-full rounded-xl border text-center font-ui text-2xl font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#163a96]/15 ${
-                                digit
+                                validationError
+                                  ? 'border-[#a6160b] bg-[#fffaf4] text-[#2C221E]'
+                                  : digit
                                   ? 'border-[#163a96] bg-[#fffaf4] text-[#163a96]'
                                   : 'border-[#D8C5AE] bg-[#fffaf4] text-[#2C221E] focus:border-[#163a96]'
                               }`}
                             />
                           ))}
                         </div>
-                        <p className="mt-2 font-ui text-xs text-[#6A5B53]">Este PIN de prueba solo se guarda en esta sesión.</p>
+                        {validationError ? (
+                          <p id="pin-error" role="alert" className="mt-2 font-ui text-xs text-[#a6160b]">
+                            {validationError}
+                          </p>
+                        ) : (
+                          <p className="mt-2 font-ui text-xs text-[#6A5B53]">Este PIN de prueba solo se guarda en esta sesión.</p>
+                        )}
+                        {successFeedback}
                       </div>
 
-                      <div className="grid max-w-[440px] grid-cols-3 gap-2">
+                      <div className="mx-auto grid w-full max-w-[440px] grid-cols-3 gap-2">
                         {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'].map((k) => {
                           if (k === 'clear') {
                             return (
                               <button
                                 key="clear"
                                 type="button"
+                                disabled={isAdvancing}
                                 onClick={() => setPinDigits(['', '', '', ''])}
                                 className="min-h-[44px] rounded-xl border border-[#E5D0B4] bg-[#fffaf4] font-ui text-xs font-bold text-[#6A5B53] hover:border-[#163a96] active:scale-[0.97] cursor-pointer"
                               >
@@ -387,6 +502,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                               <button
                                 key="back"
                                 type="button"
+                                disabled={isAdvancing}
                                 onClick={handleKeypadBackspace}
                                 aria-label="Borrar dígito"
                                 className="flex min-h-[44px] items-center justify-center rounded-xl border border-[#E5D0B4] bg-[#fffaf4] text-[#163a96] hover:border-[#163a96] active:scale-[0.97] cursor-pointer"
@@ -399,6 +515,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                             <button
                               key={k}
                               type="button"
+                              disabled={isAdvancing}
                               onClick={() => handleKeypadDigit(k)}
                               className="min-h-[44px] rounded-xl border border-[#E5D0B4] bg-[#fffaf4] font-ui text-lg font-bold tabular-nums text-[#163a96] hover:border-[#163a96] active:scale-[0.97] cursor-pointer"
                             >
@@ -427,6 +544,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                       <div className="flex flex-col items-center">
                         <button
                           type="button"
+                          disabled={isAdvancing}
                           onClick={handleVoiceToggle}
                           aria-label={
                             isListening
@@ -470,6 +588,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                               <button
                                 key={quickPrompt}
                                 type="button"
+                                disabled={isAdvancing}
                                 onClick={() => setPromptText(quickPrompt)}
                                 className={`min-h-[38px] rounded-lg border px-3 py-2 text-left font-ui text-xs transition-colors cursor-pointer ${
                                   isSelected
@@ -491,14 +610,27 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                         <textarea
                           id="business-prompt"
                           rows={2}
+                          disabled={isAdvancing}
+                          maxLength={500}
                           value={promptText}
                           onChange={(e) => setPromptText(e.target.value)}
                           placeholder={copy.onboarding.steps.aiDiscovery.placeholder}
-                          className="w-full rounded-xl border border-[#D8C5AE] bg-[#fffaf4] p-3.5 font-ui text-sm text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:border-[#163a96] focus:outline-none focus:ring-2 focus:ring-[#163a96]/15 resize-y"
+                          aria-invalid={Boolean(validationError)}
+                          aria-describedby={validationError ? 'business-prompt-error' : undefined}
+                          className={`w-full rounded-xl border bg-[#fffaf4] p-3.5 font-ui text-sm text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:outline-none focus:ring-2 focus:ring-[#163a96]/15 resize-y ${
+                            validationError ? 'border-[#a6160b]' : 'border-[#D8C5AE] focus:border-[#163a96]'
+                          }`}
                         />
-                        <p className="mt-1.5 font-ui text-[11px] leading-relaxed text-[#6A5B53]">
-                          Respuesta de ejemplo, no de una IA conectada. El dictado usa el servicio de voz del navegador.
-                        </p>
+                        {validationError ? (
+                          <p id="business-prompt-error" role="alert" className="mt-1.5 font-ui text-xs text-[#a6160b]">
+                            {validationError}
+                          </p>
+                        ) : (
+                          <p className="mt-1.5 font-ui text-[11px] leading-relaxed text-[#6A5B53]">
+                            Respuesta de ejemplo, no de una IA conectada. El dictado usa el servicio de voz del navegador.
+                          </p>
+                        )}
+                        {successFeedback}
                       </div>
                     </div>
                   )}
@@ -506,8 +638,11 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
 
                 <button
                   type="submit"
-                  disabled={!canContinue()}
-                  className="mt-auto flex min-h-[50px] w-full items-center justify-between rounded-xl px-5 py-3 font-ui text-sm font-bold text-white transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99]"
+                  disabled={isAdvancing}
+                  aria-busy={isAdvancing}
+                  className={`mt-5 flex min-h-[50px] w-full max-w-[260px] self-center items-center justify-center rounded-xl px-5 py-3 font-ui text-sm font-bold text-white transition-all cursor-pointer active:scale-[0.99] ${
+                    isAdvancing ? 'cursor-wait opacity-80' : ''
+                  }`}
                   style={{ backgroundColor: colors.primary }}
                 >
                   <span>
@@ -528,10 +663,10 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
 
       <footer className="flex w-full flex-col items-center border-t border-[#E5D0B4]/70 px-4 py-3 text-center">
         <p className="font-ui text-[10px] font-semibold tracking-[0.16em] text-[#6A5B53]">
-          CON CALMA Y CON RAÍCES
+          HACKATÓN MÉXICO 2026
         </p>
         <p className="mt-1.5 font-ui text-xs text-[#6A5B53]">
-          Demo local · Tus datos solo viven en esta sesión.
+          Demo · Tus datos solo viven en esta sesión.
         </p>
       </footer>
     </div>

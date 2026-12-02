@@ -20,22 +20,26 @@ export default function WelcomeScreen({ onCreateSpace, onEnterBusiness }) {
     <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-canvas text-[#2C221E]">
       <CenefaTrim position="top" />
 
-      <header className="relative z-10 flex w-full items-center justify-between px-6 pt-5 sm:px-10 lg:px-14">
-        <BrandLogo variant="horizontal" />
-        <button
-          type="button"
-          aria-disabled="true"
-          className="inline-flex min-h-[38px] items-center justify-center rounded-full border px-4 py-2 font-ui text-xs font-semibold tracking-wide focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163a96]"
+      <header className="relative z-10 flex w-full items-center justify-between gap-2 px-4 pt-5 sm:px-10 lg:px-14">
+        <BrandLogo
+          variant="horizontal"
+          className="!h-12 !w-32 sm:!h-[4.5rem] sm:!w-[14.5rem] lg:!h-20 lg:!w-60"
+        />
+        <a
+          href="https://github.com/MarleneAmi-612/mexicanada_cinnami"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-2.5 py-2 font-ui text-[10px] font-semibold tracking-wide focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#163a96] sm:px-4 sm:text-xs"
           style={{ borderColor: colors.primary, color: colors.primary }}
         >
           Ver código en Github
           <ArrowUpRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+        </a>
       </header>
 
       <main className="relative z-10 flex w-full flex-1 items-stretch">
         <div className="mx-auto grid w-full max-w-7xl grid-cols-1 lg:grid-cols-2">
-          <section className="flex flex-col items-center justify-center px-6 pb-8 pt-5 text-center sm:px-10 lg:border-r lg:border-[#2C221E]/15 lg:px-12 lg:py-10">
+          <section className="hidden flex-col items-center justify-center px-6 pb-8 pt-5 text-center sm:px-10 lg:flex lg:border-r lg:border-[#2C221E]/15 lg:px-12 lg:py-10">
             <BotanicalArch className="mb-3 w-[min(74vw,300px)] sm:w-[min(52vw,330px)] lg:mb-5 lg:w-[min(32vw,350px)]" />
 
             <div className="mb-3 flex w-full max-w-lg items-center justify-center gap-3 text-[10px] font-bold uppercase tracking-[0.2em] text-[#6A5B53] sm:text-xs">
@@ -56,7 +60,7 @@ export default function WelcomeScreen({ onCreateSpace, onEnterBusiness }) {
             </p>
           </section>
 
-          <section className="flex flex-col items-center justify-center px-6 pb-10 pt-2 text-center sm:px-10 lg:px-14 lg:py-12">
+          <section className="flex flex-col items-center justify-center px-6 pb-5 pt-2 text-center sm:px-10 sm:pb-8 lg:justify-center lg:px-14 lg:py-12">
             <p className="mb-3 font-ui text-[15px] font-bold tracking-[0.24em] text-[#094909]">
               QUÉ BUENO VERTE
             </p>

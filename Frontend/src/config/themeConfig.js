@@ -58,6 +58,12 @@ export const THEME_CONFIG = {
     onboarding: {
       backButton: 'Atrás',
       continueButton: 'Continuar',
+      successMessages: [
+        '¡Luce genial! El nombre de tu negocio quedó registrado.',
+        '¡Chulada de nombre! Ya quedó guardado.',
+        '¡PIN listo! Tu acceso quedó configurado.',
+        '¡Qué buena idea! Tu mensaje quedó registrado.',
+      ],
       steps: {
         businessName: {
           titleLead: '¿Cómo se llama tu',

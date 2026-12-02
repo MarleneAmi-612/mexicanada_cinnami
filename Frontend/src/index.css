@@ -63,6 +63,35 @@
   animation: gentlePop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes onboardingStepEnter {
+  0% {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-onboarding-step {
+  animation: onboardingStepEnter 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes onboardingProgressPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.animate-onboarding-progress {
+  animation: onboardingProgressPulse 650ms ease-in-out 2;
+}
+
 @keyframes codiConfirmPulse {
   0% {
     transform: scale(0.86);
@@ -84,7 +113,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-gentle-pop,
-  .animate-codi-confirm {
+  .animate-codi-confirm,
+  .animate-onboarding-step,
+  .animate-onboarding-progress {
     animation: none;
   }
 }

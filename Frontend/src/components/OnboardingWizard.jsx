@@ -39,6 +39,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
   const [revealedPinIndex, setRevealedPinIndex] = useState(null);
   const [promptText, setPromptText] = useState(initialData?.prompt || '');
   const [isListening, setIsListening] = useState(false);
+  const [hasUsedMic, setHasUsedMic] = useState(false);
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [isAdvancing, setIsAdvancing] = useState(false);
@@ -48,6 +49,9 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
   const pinInputRefs = useRef([]);
   const pinRevealTimeoutRef = useRef(null);
   const recognitionRef = useRef(null);
+  const isManualListeningRef = useRef(false);
+  const recognitionRestartTimeoutRef = useRef(null);
+  const voiceFallbackTimeoutRef = useRef(null);
   const completionTimeoutRef = useRef(null);
   const { copy, colors } = THEME_CONFIG;
 
@@ -58,6 +62,13 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
       }
       if (pinRevealTimeoutRef.current) {
         clearTimeout(pinRevealTimeoutRef.current);
+      }
+      isManualListeningRef.current = false;
+      if (recognitionRestartTimeoutRef.current) {
+        clearTimeout(recognitionRestartTimeoutRef.current);
+      }
+      if (voiceFallbackTimeoutRef.current) {
+        clearTimeout(voiceFallbackTimeoutRef.current);
       }
       if (recognitionRef.current) {
         try {
@@ -236,8 +247,15 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
 
   // Dictado por voz (Web Speech API en español de México con respaldo demo fluido)
   const handleVoiceToggle = () => {
-    if (isListening) {
+    if (isManualListeningRef.current) {
+      isManualListeningRef.current = false;
       setIsListening(false);
+      if (recognitionRestartTimeoutRef.current) {
+        clearTimeout(recognitionRestartTimeoutRef.current);
+      }
+      if (voiceFallbackTimeoutRef.current) {
+        clearTimeout(voiceFallbackTimeoutRef.current);
+      }
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -248,6 +266,8 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
       return;
     }
 
+    setHasUsedMic(true);
+    isManualListeningRef.current = true;
     const SpeechRecognition =
       typeof window !== 'undefined' &&
       (window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -264,17 +284,34 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
           if (transcript) {
             setPromptText((prev) => (prev ? `${prev} ${transcript}` : transcript));
           }
-          setIsListening(false);
         };
 
-        recognition.onerror = () => {
+        recognition.onerror = (event) => {
+          if (!isManualListeningRef.current) return;
+          if (event.error === 'no-speech' || event.error === 'aborted') return;
+
+          isManualListeningRef.current = false;
           setIsListening(false);
           // Respaldo por si el entorno bloquea el micrófono
           setPromptText(copy.onboarding.quickPrompts[0]);
         };
 
         recognition.onend = () => {
-          setIsListening(false);
+          if (!isManualListeningRef.current) {
+            setIsListening(false);
+            return;
+          }
+
+          recognitionRestartTimeoutRef.current = setTimeout(() => {
+            if (!isManualListeningRef.current) return;
+            try {
+              recognition.start();
+              setIsListening(true);
+            } catch {
+              isManualListeningRef.current = false;
+              setIsListening(false);
+            }
+          }, 250);
         };
 
         recognitionRef.current = recognition;
@@ -282,15 +319,18 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
         recognition.start();
         return;
       } catch {
+        isManualListeningRef.current = false;
+        recognitionRef.current = null;
         // Si falla la inicialización nativa, usamos dictado simulado
       }
     }
 
     // Simulación limpia de dictado en navegadores sin Web Speech API
+    isManualListeningRef.current = true;
     setIsListening(true);
-    setTimeout(() => {
+    voiceFallbackTimeoutRef.current = setTimeout(() => {
+      if (!isManualListeningRef.current) return;
       setPromptText('Vendo tacos, quiero cobrar rápido con CoDi y cuidar mis existencias');
-      setIsListening(false);
     }, 1400);
   };
 
@@ -562,7 +602,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                           </em>
                         </h1>
                         <p className="mt-2 font-ui text-sm text-[#6A5B53]">
-                          Escribe tu respuesta o dicta con el micrófono. Puedes editar lo que se transcriba.
+                          Escribe tu respuesta o habla con el micrófono. Puedes cambiarlo después
                         </p>
                       </div>
 
@@ -571,7 +611,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                           Tu respuesta
                         </label>
                         <div
-                          className={`overflow-hidden rounded-xl border bg-[#fffaf4] focus-within:ring-2 focus-within:ring-[#163a96]/15 ${
+                          className={`relative overflow-hidden rounded-xl border bg-[#fffaf4] focus-within:ring-2 focus-within:ring-[#163a96]/15 ${
                             validationError
                               ? 'border-[#a6160b]'
                               : 'border-[#D8C5AE] focus-within:border-[#163a96]'
@@ -587,25 +627,37 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                             placeholder={copy.onboarding.steps.aiDiscovery.placeholder}
                             aria-invalid={Boolean(validationError)}
                             aria-describedby={validationError ? 'business-prompt-error' : undefined}
-                            className="w-full resize-y border-0 bg-transparent p-3.5 font-ui text-sm text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:outline-none focus:ring-0"
+                            className="min-h-32 w-full resize-y border-0 bg-transparent px-3.5 pb-16 pt-3.5 font-ui text-sm text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:outline-none focus:ring-0"
                           />
-                          <div className="flex items-center justify-between gap-3 border-t border-[#E5D0B4]/70 px-3 py-2">
-                            <span aria-live="polite" className="font-ui text-xs text-[#6A5B53]">
-                              {isListening
-                                ? copy.onboarding.steps.aiDiscovery.micListeningLabel
-                                : 'Escribe o dicta tu respuesta'}
-                            </span>
+                          <span
+                            aria-live="polite"
+                            className="pointer-events-none absolute bottom-5 left-3.5 right-16 truncate font-ui text-xs text-[#6A5B53]"
+                          >
+                            {isListening
+                              ? 'Escuchando...'
+                              : '¡Puedes dictar tu respuesta también!'}
+                          </span>
+                          <span className="absolute bottom-3 right-3 h-10 w-10">
+                            {(!hasUsedMic || isListening) && (
+                              <span
+                                aria-hidden="true"
+                                className={`absolute inset-0 rounded-full animate-ping ${
+                                  isListening ? 'bg-[#A8241C]/30' : 'bg-[#1B3687]/25'
+                                }`}
+                                style={{ animationDuration: isListening ? '1s' : '2.4s' }}
+                              />
+                            )}
                             <button
                               type="button"
                               disabled={isAdvancing}
                               onClick={handleVoiceToggle}
                               aria-label={
                                 isListening
-                                  ? copy.onboarding.steps.aiDiscovery.micListeningLabel
+                                  ? 'Detener dictado'
                                   : copy.onboarding.steps.aiDiscovery.micIdleLabel
                               }
-                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                                isListening ? 'bg-[#a6160b]' : 'bg-[#163a96] hover:bg-[#102d78]'
+                              className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                                isListening ? 'bg-[#A8241C]' : 'bg-[#1B3687] hover:bg-[#163a96]'
                               }`}
                             >
                               {isListening ? (
@@ -614,17 +666,22 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                                 <Mic className="h-4 w-4" aria-hidden="true" />
                               )}
                             </button>
-                          </div>
+                          </span>
                         </div>
+                        {isListening && (
+                          <p role="status" className="mt-1.5 font-ui text-xs font-semibold text-[#A8241C]">
+                            Escuchando... toca el micrófono de nuevo para terminar
+                          </p>
+                        )}
                         {validationError ? (
                           <p id="business-prompt-error" role="alert" className="mt-1.5 font-ui text-xs text-[#a6160b]">
                             {validationError}
                           </p>
-                        ) : (
+                        ) : !isListening ? (
                           <p className="mt-1.5 font-ui text-[11px] leading-relaxed text-[#6A5B53]">
                             El dictado usa el servicio de voz del navegador. Puedes editar el texto antes de continuar.
                           </p>
-                        )}
+                        ) : null}
                       </div>
 
                       <div>

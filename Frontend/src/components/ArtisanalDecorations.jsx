@@ -13,6 +13,7 @@
  * por archivos .svg exportados desde Figma cuando estén listos.
  */
 
+import { useState } from 'react';
 import { THEME_CONFIG } from '../config/themeConfig';
 
 /**
@@ -117,8 +118,12 @@ export function StorefrontIllustration({ className = '' }) {
         <path d="M91 150 H229 V242 H91 Z" fill="#fffdf9" stroke={primary} strokeWidth="2" />
         <path d="M108 184 H157 V216 H108 Z" fill={border} stroke={primary} strokeWidth="2" />
         <path d="M132.5 184 V216 M108 200 H157" stroke={primary} strokeWidth="1.5" />
-        <path d="M177 184 H211 V242 H177 Z" fill={secondary} />
-        <circle cx="203" cy="215" r="2" fill={canvas} />
+        <path d="M175 182 H213 V244 H175 Z" fill={canvas} stroke={primary} strokeWidth="1.5" />
+        <g>
+          <path d="M177 184 H211 V242 H177 Z" fill={secondary} />
+          <path d="M181 188 H207 V238 H181 Z" stroke="#d45a4d" strokeWidth="1.2" />
+          <circle cx="202" cy="215" r="2" fill={canvas} />
+        </g>
 
         <path d="M86 147 L98 111 H222 L234 147 C232 159 213 161 207 151 C201 161 181 161 175 151 C169 161 149 161 143 151 C137 161 117 161 111 151 C102 160 85 157 86 147 Z" fill={primary} />
         <path d="M105 112 L96 148 H112 L121 112 Z M137 112 L132 151 H149 L151 112 Z M169 112 L170 151 H187 L183 112 Z M201 112 L207 151 H223 L215 112 Z" fill="#fffdf9" />
@@ -133,6 +138,39 @@ export function StorefrontIllustration({ className = '' }) {
         <path d="M49 258 H271" stroke={primary} strokeWidth="1.5" />
       </svg>
     </div>
+  );
+}
+
+export function StorefrontGreeting({ className = '' }) {
+  const [videoUnavailable, setVideoUnavailable] = useState(false);
+
+  if (videoUnavailable) {
+    return <StorefrontIllustration className={className} />;
+  }
+
+  return (
+    <video
+      aria-hidden="true"
+      autoPlay
+      muted
+      playsInline
+      preload="auto"
+      className={`block h-auto shrink-0 object-contain ${className}`}
+      onLoadedMetadata={(event) => {
+        event.currentTarget.playbackRate = 0.75;
+      }}
+      onTimeUpdate={(event) => {
+        if (event.currentTarget.currentTime >= 2.4) {
+          event.currentTarget.currentTime = 0;
+        }
+      }}
+      onError={() => {
+        console.error('No se pudo reproducir el video de bienvenida; se mostrará la tienda estática.');
+        setVideoUnavailable(true);
+      }}
+    >
+      <source src="/videos/Animation.mp4" type="video/mp4" />
+    </video>
   );
 }
 

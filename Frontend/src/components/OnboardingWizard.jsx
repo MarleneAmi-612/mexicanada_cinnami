@@ -9,7 +9,7 @@
  *  - Paso 1: Nombre del negocio.
  *  - Paso 2: Nombre de pila del comerciante.
  *  - Paso 3: Creación de PIN de 4 dígitos con casillas visibles y teclado táctil.
- *  - Paso 4: Charla con la IA (botón grande de micrófono, texto libre y 3 prompts).
+ *  - Paso 4: Charla con la IA (texto o dictado en un solo campo y 3 ideas rápidas).
  *
  * Qué es personalizable:
  * Todos los textos, placeholders y quick prompts viven en THEME_CONFIG.copy.onboarding.
@@ -19,7 +19,6 @@ import { ArrowLeft, ArrowRight, Delete, LoaderCircle, Mic, Square } from 'lucide
 import { useEffect, useRef, useState } from 'react';
 import { validateOnboardingStep } from '../config/onboardingValidation';
 import { THEME_CONFIG } from '../config/themeConfig';
-import { StorefrontIllustration } from './ArtisanalDecorations';
 import BrandLogo from './BrandLogo';
 
 const TOTAL_STEPS = 4;
@@ -37,6 +36,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
       : initialData?.ownerName || ''
   );
   const [pinDigits, setPinDigits] = useState(['', '', '', '']);
+  const [revealedPinIndex, setRevealedPinIndex] = useState(null);
   const [promptText, setPromptText] = useState(initialData?.prompt || '');
   const [isListening, setIsListening] = useState(false);
   const [validationAttempted, setValidationAttempted] = useState(false);
@@ -46,6 +46,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
   const businessNameInputRef = useRef(null);
   const ownerNameInputRef = useRef(null);
   const pinInputRefs = useRef([]);
+  const pinRevealTimeoutRef = useRef(null);
   const recognitionRef = useRef(null);
   const completionTimeoutRef = useRef(null);
   const { copy, colors } = THEME_CONFIG;
@@ -54,6 +55,9 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
     return () => {
       if (completionTimeoutRef.current) {
         clearTimeout(completionTimeoutRef.current);
+      }
+      if (pinRevealTimeoutRef.current) {
+        clearTimeout(pinRevealTimeoutRef.current);
       }
       if (recognitionRef.current) {
         try {
@@ -86,6 +90,13 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
   };
 
   const fullPin = pinDigits.join('');
+  const revealPinDigit = (index) => {
+    setRevealedPinIndex(index);
+    if (pinRevealTimeoutRef.current) {
+      clearTimeout(pinRevealTimeoutRef.current);
+    }
+    pinRevealTimeoutRef.current = window.setTimeout(() => setRevealedPinIndex(null), 600);
+  };
   const validationError = validationAttempted
     ? validateOnboardingStep(step, {
         businessName,
@@ -153,6 +164,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
       updated[index + offset] = digit;
     });
     setPinDigits(updated);
+    revealPinDigit(index + pastedDigits.length - 1);
     pinInputRefs.current[Math.min(3, index + pastedDigits.length)]?.focus();
   };
 
@@ -163,6 +175,8 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
       const updated = [...pinDigits];
       updated[index] = '';
       setPinDigits(updated);
+      setRevealedPinIndex(null);
+      if (pinRevealTimeoutRef.current) clearTimeout(pinRevealTimeoutRef.current);
       return;
     }
 
@@ -174,6 +188,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
       }
     });
     setPinDigits(updated);
+    revealPinDigit(index + chars.length - 1);
 
     const nextIndex = Math.min(3, index + chars.length);
     if (pinInputRefs.current[nextIndex]) {
@@ -186,6 +201,8 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
       const updated = [...pinDigits];
       updated[index - 1] = '';
       setPinDigits(updated);
+      setRevealedPinIndex(null);
+      if (pinRevealTimeoutRef.current) clearTimeout(pinRevealTimeoutRef.current);
       pinInputRefs.current[index - 1]?.focus();
     }
   };
@@ -197,6 +214,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
     const updated = [...pinDigits];
     updated[firstEmpty] = digit;
     setPinDigits(updated);
+    revealPinDigit(firstEmpty);
   };
 
   const handleKeypadBackspace = () => {
@@ -206,6 +224,14 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
     const updated = [...pinDigits];
     updated[targetIndex] = '';
     setPinDigits(updated);
+    setRevealedPinIndex(null);
+    if (pinRevealTimeoutRef.current) clearTimeout(pinRevealTimeoutRef.current);
+  };
+
+  const handlePinClear = () => {
+    setPinDigits(['', '', '', '']);
+    setRevealedPinIndex(null);
+    if (pinRevealTimeoutRef.current) clearTimeout(pinRevealTimeoutRef.current);
   };
 
   // Dictado por voz (Web Speech API en español de México con respaldo demo fluido)
@@ -243,7 +269,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
 
         recognition.onerror = () => {
           setIsListening(false);
-          // Respaldo amigable si el entorno bloquea el micrófono
+          // Respaldo por si el entorno bloquea el micrófono
           setPromptText(copy.onboarding.quickPrompts[0]);
         };
 
@@ -282,7 +308,6 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
             <p className="mb-3 font-ui text-[10px] font-bold tracking-[0.24em] text-[#094909] sm:text-xs">
               POCO A POCO, A TU MANERA
             </p>
-            <StorefrontIllustration className="mb-3 w-[min(56vw,220px)] sm:w-[min(38vw,260px)] lg:mb-5 lg:w-[min(28vw,300px)]" />
             <h2 className="max-w-md font-editorial text-2xl font-semibold leading-tight text-[#2C221E] text-balance sm:text-3xl lg:text-4xl">
               Las grandes historias empiezan en pequeño.
             </h2>
@@ -450,7 +475,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                               ref={(el) => {
                                 pinInputRefs.current[index] = el;
                               }}
-                              type="text"
+                              type={revealedPinIndex === index ? 'text' : 'password'}
                               inputMode="numeric"
                               autoComplete={index === 0 ? 'one-time-code' : 'off'}
                               pattern="[0-9]*"
@@ -490,7 +515,7 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                                 key="clear"
                                 type="button"
                                 disabled={isAdvancing}
-                                onClick={() => setPinDigits(['', '', '', ''])}
+                                onClick={handlePinClear}
                                 className="min-h-[44px] rounded-xl border border-[#E5D0B4] bg-[#fffaf4] font-ui text-xs font-bold text-[#6A5B53] hover:border-[#163a96] active:scale-[0.97] cursor-pointer"
                               >
                                 Borrar todo
@@ -537,44 +562,69 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                           </em>
                         </h1>
                         <p className="mt-2 font-ui text-sm text-[#6A5B53]">
-                          Tu asistente te acompaña. Escribe una idea o cuéntala con tu voz.
+                          Escribe tu respuesta o dicta con el micrófono. Puedes editar lo que se transcriba.
                         </p>
                       </div>
 
-                      <div className="flex flex-col items-center">
-                        <button
-                          type="button"
-                          disabled={isAdvancing}
-                          onClick={handleVoiceToggle}
-                          aria-label={
-                            isListening
-                              ? copy.onboarding.steps.aiDiscovery.micListeningLabel
-                              : copy.onboarding.steps.aiDiscovery.micIdleLabel
-                          }
-                          className={`flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-[#fffaf4] shadow-[0_0_0_1px_#D8C5AE,0_5px_16px_#2C221E1A] transition-all cursor-pointer active:scale-[0.96] ${
-                            isListening ? 'bg-[#a6160b] text-white' : 'bg-[#163a96] text-white hover:bg-[#102d78]'
+                      <div>
+                        <label htmlFor="business-prompt" className="mb-2 block font-ui text-sm font-bold text-[#2C221E]">
+                          Tu respuesta
+                        </label>
+                        <div
+                          className={`overflow-hidden rounded-xl border bg-[#fffaf4] focus-within:ring-2 focus-within:ring-[#163a96]/15 ${
+                            validationError
+                              ? 'border-[#a6160b]'
+                              : 'border-[#D8C5AE] focus-within:border-[#163a96]'
                           }`}
                         >
-                          {isListening ? (
-                            <Square className="h-5 w-5 fill-current" aria-hidden="true" />
-                          ) : (
-                            <Mic className="h-5 w-5" aria-hidden="true" />
-                          )}
-                        </button>
-                        <span className="mt-2 font-ui text-xs text-[#6A5B53]">
-                          {isListening
-                            ? copy.onboarding.steps.aiDiscovery.micListeningLabel
-                            : copy.onboarding.steps.aiDiscovery.micIdleLabel}
-                        </span>
-                      </div>
-
-                      <div className="rounded-xl border border-[#E5D0B4] bg-[#fffaf4] p-3.5">
-                        <p className="mb-1 font-ui text-[10px] font-bold uppercase tracking-wide text-[#094909]">
-                          Asistente de muestra
-                        </p>
-                        <p className="font-ui text-sm leading-relaxed text-[#6A5B53]">
-                          ¡Hola, {ownerName.trim() || 'amiga'}! ¿Qué te gustaría hacer primero en tu negocio?
-                        </p>
+                          <textarea
+                            id="business-prompt"
+                            rows={3}
+                            disabled={isAdvancing}
+                            maxLength={500}
+                            value={promptText}
+                            onChange={(e) => setPromptText(e.target.value)}
+                            placeholder={copy.onboarding.steps.aiDiscovery.placeholder}
+                            aria-invalid={Boolean(validationError)}
+                            aria-describedby={validationError ? 'business-prompt-error' : undefined}
+                            className="w-full resize-y border-0 bg-transparent p-3.5 font-ui text-sm text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:outline-none focus:ring-0"
+                          />
+                          <div className="flex items-center justify-between gap-3 border-t border-[#E5D0B4]/70 px-3 py-2">
+                            <span aria-live="polite" className="font-ui text-xs text-[#6A5B53]">
+                              {isListening
+                                ? copy.onboarding.steps.aiDiscovery.micListeningLabel
+                                : 'Escribe o dicta tu respuesta'}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isAdvancing}
+                              onClick={handleVoiceToggle}
+                              aria-label={
+                                isListening
+                                  ? copy.onboarding.steps.aiDiscovery.micListeningLabel
+                                  : copy.onboarding.steps.aiDiscovery.micIdleLabel
+                              }
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                                isListening ? 'bg-[#a6160b]' : 'bg-[#163a96] hover:bg-[#102d78]'
+                              }`}
+                            >
+                              {isListening ? (
+                                <Square className="h-4 w-4 fill-current" aria-hidden="true" />
+                              ) : (
+                                <Mic className="h-4 w-4" aria-hidden="true" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                        {validationError ? (
+                          <p id="business-prompt-error" role="alert" className="mt-1.5 font-ui text-xs text-[#a6160b]">
+                            {validationError}
+                          </p>
+                        ) : (
+                          <p className="mt-1.5 font-ui text-[11px] leading-relaxed text-[#6A5B53]">
+                            El dictado usa el servicio de voz del navegador. Puedes editar el texto antes de continuar.
+                          </p>
+                        )}
                       </div>
 
                       <div>
@@ -601,35 +651,6 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                             );
                           })}
                         </div>
-                      </div>
-
-                      <div>
-                        <label htmlFor="business-prompt" className="mb-2 block font-ui text-xs font-bold text-[#2C221E]">
-                          Tu mensaje
-                        </label>
-                        <textarea
-                          id="business-prompt"
-                          rows={2}
-                          disabled={isAdvancing}
-                          maxLength={500}
-                          value={promptText}
-                          onChange={(e) => setPromptText(e.target.value)}
-                          placeholder={copy.onboarding.steps.aiDiscovery.placeholder}
-                          aria-invalid={Boolean(validationError)}
-                          aria-describedby={validationError ? 'business-prompt-error' : undefined}
-                          className={`w-full rounded-xl border bg-[#fffaf4] p-3.5 font-ui text-sm text-[#2C221E] placeholder:text-[#6A5B53]/60 focus:outline-none focus:ring-2 focus:ring-[#163a96]/15 resize-y ${
-                            validationError ? 'border-[#a6160b]' : 'border-[#D8C5AE] focus:border-[#163a96]'
-                          }`}
-                        />
-                        {validationError ? (
-                          <p id="business-prompt-error" role="alert" className="mt-1.5 font-ui text-xs text-[#a6160b]">
-                            {validationError}
-                          </p>
-                        ) : (
-                          <p className="mt-1.5 font-ui text-[11px] leading-relaxed text-[#6A5B53]">
-                            Respuesta de ejemplo, no de una IA conectada. El dictado usa el servicio de voz del navegador.
-                          </p>
-                        )}
                         {successFeedback}
                       </div>
                     </div>

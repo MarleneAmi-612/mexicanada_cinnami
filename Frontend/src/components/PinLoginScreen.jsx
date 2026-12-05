@@ -12,7 +12,7 @@
  */
 
 import { ArrowLeft, Delete } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { THEME_CONFIG } from '../config/themeConfig';
 import { CenefaTrim } from './ArtisanalDecorations';
 import BrandLogo from './BrandLogo';
@@ -22,7 +22,11 @@ const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 
 export default function PinLoginScreen({ expectedPin, onSuccess, onBack }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
+  const [revealedDigitIndex, setRevealedDigitIndex] = useState(null);
+  const revealTimeoutRef = useRef(null);
   const { copy, colors, brand } = THEME_CONFIG;
+
+  useEffect(() => () => clearTimeout(revealTimeoutRef.current), []);
 
   const verifyPinValue = (candidatePin) => {
     // TODO: CONECTAR BACKEND NODE.JS - POST /api/auth/verify-pin
@@ -35,13 +39,18 @@ export default function PinLoginScreen({ expectedPin, onSuccess, onBack }) {
     }
     setError(copy.pinLogin.errorMessage);
     setPin('');
+    setRevealedDigitIndex(null);
   };
 
   const handleDigitPress = (digit) => {
     if (pin.length >= 4) return;
+    const digitIndex = pin.length;
     const nextPin = `${pin}${digit}`;
     setPin(nextPin);
     setError('');
+    setRevealedDigitIndex(digitIndex);
+    clearTimeout(revealTimeoutRef.current);
+    revealTimeoutRef.current = setTimeout(() => setRevealedDigitIndex(null), 600);
 
     if (nextPin.length === 4) {
       setTimeout(() => verifyPinValue(nextPin), 160);
@@ -50,17 +59,23 @@ export default function PinLoginScreen({ expectedPin, onSuccess, onBack }) {
 
   const handleBackspace = () => {
     setPin((prev) => prev.slice(0, -1));
+    setRevealedDigitIndex(null);
+    clearTimeout(revealTimeoutRef.current);
     setError('');
   };
 
   const handleClear = () => {
     setPin('');
+    setRevealedDigitIndex(null);
+    clearTimeout(revealTimeoutRef.current);
     setError('');
   };
 
   const handleDemoFill = () => {
     setError('');
     setPin(brand.demoPin);
+    setRevealedDigitIndex(null);
+    clearTimeout(revealTimeoutRef.current);
     setTimeout(() => verifyPinValue(brand.demoPin), 200);
   };
 
@@ -96,13 +111,19 @@ export default function PinLoginScreen({ expectedPin, onSuccess, onBack }) {
           </div>
 
           {/* 4 casillas de PIN */}
-          <div className="mx-auto mb-5 grid max-w-[260px] grid-cols-4 gap-3" aria-label="PIN de 4 dígitos">
+          <div
+            className="mx-auto mb-5 grid max-w-[260px] grid-cols-4 gap-3"
+            role="group"
+            aria-label={`PIN de 4 dígitos, ${pin.length} ingresados`}
+          >
             {[0, 1, 2, 3].map((index) => {
               const digit = pin[index] || '';
+              const isRevealed = index === revealedDigitIndex;
               const isActive = pin.length === index;
               return (
                 <div
                   key={index}
+                  aria-hidden="true"
                   className={`h-14 rounded-2xl border-2 flex items-center justify-center font-ui text-2xl font-bold tabular-nums transition-colors ${
                     digit
                       ? 'bg-[#fffdf9] border-[#163a96] text-[#163a96]'
@@ -111,7 +132,7 @@ export default function PinLoginScreen({ expectedPin, onSuccess, onBack }) {
                         : 'bg-[#ffeed7]/50 border-[#E5D0B4] text-[#6A5B53]'
                   }`}
                 >
-                  {digit || '·'}
+                  {digit ? (isRevealed ? digit : '•') : ''}
                 </div>
               );
             })}

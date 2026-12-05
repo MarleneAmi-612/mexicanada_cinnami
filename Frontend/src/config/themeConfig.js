@@ -90,7 +90,7 @@ export const THEME_CONFIG = {
             'Cuéntame con tus palabras: qué productos o servicios ofreces y qué te cuesta más trabajo llevar al día...',
           micIdleLabel: 'Toca para dictar con tu voz',
           micListeningLabel: 'Escuchando... toca para detener',
-          micHint: 'O elige una de estas ideas rápidas:',
+          micHint: 'Ideas rápidas para empezar:',
           analyzeCta: 'Armar mi mostrador',
         },
       },

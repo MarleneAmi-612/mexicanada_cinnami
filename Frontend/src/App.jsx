@@ -185,7 +185,7 @@ export default function App() {
   return (
     <>
       {screen !== 'dashboard' && (
-        <PreDashboardLayout lockDesktopHeight={screen === 'onboarding'}>
+        <PreDashboardLayout lockDesktopHeight={screen === 'onboarding' || screen === 'proposal'}>
           {screen === 'welcome' && (
             <WelcomeScreen
               onCreateSpace={() => setScreen('onboarding')}

@@ -2,7 +2,7 @@
 
 @layer base {
   :root {
-    --color-canvas: #f9f1e6;
+    --color-canvas: #faf2e6;
     --color-surface: #ffeed7;
     --color-surface-elevated: #ffeed7;
     --color-primary: #163a96;
@@ -68,6 +68,21 @@
 .onboarding-scroll-panel.is-scrolling::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: rgba(107, 83, 67, 0.5);
+}
+
+@media (min-width: 64rem) {
+  .proposal-tab-connector::after {
+    position: absolute;
+    top: 50%;
+    right: -1.5rem;
+    width: 1.5rem;
+    height: 4px;
+    background: rgba(168, 36, 28, 0.18);
+    border-radius: 999px;
+    box-shadow: 0 0 8px rgba(168, 36, 28, 0.16);
+    content: '';
+    transform: translateY(-50%);
+  }
 }
 
 /* Números tabulares para precios, contadores de inventario y teclado numérico */

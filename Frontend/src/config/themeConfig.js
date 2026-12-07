@@ -106,7 +106,7 @@ export const THEME_CONFIG = {
       loadingSubtitle: 'Estamos seleccionando las herramientas ideales según lo que nos contaste.',
       titleLead: 'Preparamos esto para',
       subtitle: 'Enciende o apaga las piezas que necesites. Siempre podrás ajustarlas después.',
-      approveCta: 'Aprobar y abrir mi espacio',
+      approveCta: 'Continuar',
     },
 
     dashboard: {

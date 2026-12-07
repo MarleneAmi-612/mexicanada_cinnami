@@ -152,9 +152,11 @@ export function StorefrontGreeting({ className = '' }) {
     <video
       aria-hidden="true"
       autoPlay
+      disablePictureInPicture
       muted
       playsInline
       preload="auto"
+      title="Bienvenida de Mexicanada"
       className={`block h-auto shrink-0 object-contain ${className}`}
       onLoadedMetadata={(event) => {
         event.currentTarget.playbackRate = 0.75;

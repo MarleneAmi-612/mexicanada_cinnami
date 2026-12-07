@@ -22,6 +22,7 @@ import CodiChargeModal from './components/CodiChargeModal';
 import DashboardScreen from './components/DashboardScreen';
 import OnboardingWizard from './components/OnboardingWizard';
 import PinLoginScreen from './components/PinLoginScreen';
+import PreDashboardLayout from './components/PreDashboardLayout';
 import SpotlightTour from './components/SpotlightTour';
 import WelcomeScreen from './components/WelcomeScreen';
 import WidgetProposalScreen from './components/WidgetProposalScreen';
@@ -183,35 +184,39 @@ export default function App() {
 
   return (
     <>
-      {screen === 'welcome' && (
-        <WelcomeScreen
-          onCreateSpace={() => setScreen('onboarding')}
-          onEnterBusiness={() => setScreen('pin-login')}
-        />
-      )}
+      {screen !== 'dashboard' && (
+        <PreDashboardLayout lockDesktopHeight={screen === 'onboarding'}>
+          {screen === 'welcome' && (
+            <WelcomeScreen
+              onCreateSpace={() => setScreen('onboarding')}
+              onEnterBusiness={() => setScreen('pin-login')}
+            />
+          )}
 
-      {screen === 'pin-login' && (
-        <PinLoginScreen
-          expectedPin={businessProfile.pin}
-          onSuccess={handlePinLoginSuccess}
-          onBack={() => setScreen('welcome')}
-        />
-      )}
+          {screen === 'pin-login' && (
+            <PinLoginScreen
+              expectedPin={businessProfile.pin}
+              onSuccess={handlePinLoginSuccess}
+              onBack={() => setScreen('welcome')}
+            />
+          )}
 
-      {screen === 'onboarding' && (
-        <OnboardingWizard
-          initialData={businessProfile}
-          onBackToWelcome={() => setScreen('welcome')}
-          onComplete={handleOnboardingComplete}
-        />
-      )}
+          {screen === 'onboarding' && (
+            <OnboardingWizard
+              initialData={businessProfile}
+              onBackToWelcome={() => setScreen('welcome')}
+              onComplete={handleOnboardingComplete}
+            />
+          )}
 
-      {screen === 'proposal' && (
-        <WidgetProposalScreen
-          businessProfile={businessProfile}
-          onBack={() => setScreen('onboarding')}
-          onApprove={handleApproveWidgets}
-        />
+          {screen === 'proposal' && (
+            <WidgetProposalScreen
+              businessProfile={businessProfile}
+              onBack={() => setScreen('onboarding')}
+              onApprove={handleApproveWidgets}
+            />
+          )}
+        </PreDashboardLayout>
       )}
 
       {screen === 'dashboard' && (

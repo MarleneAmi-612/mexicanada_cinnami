@@ -14,7 +14,6 @@
 import { ArrowLeft, Delete } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { THEME_CONFIG } from '../config/themeConfig';
-import { CenefaTrim } from './ArtisanalDecorations';
 import BrandLogo from './BrandLogo';
 
 const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
@@ -80,9 +79,7 @@ export default function PinLoginScreen({ expectedPin, onSuccess, onBack }) {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-canvas text-[#2C221E]">
-      <CenefaTrim position="top" />
-
+    <div className="relative flex min-h-0 flex-1 w-full flex-col overflow-x-hidden bg-canvas text-[#2C221E]">
       <header className="relative z-10 flex w-full items-center justify-between px-6 pt-5 sm:px-10 lg:px-14">
         <BrandLogo variant="horizontal" />
         <button
@@ -201,13 +198,6 @@ export default function PinLoginScreen({ expectedPin, onSuccess, onBack }) {
         </div>
       </main>
 
-      <footer className="relative z-10 flex w-full flex-col items-center px-4 pb-4 pt-1 text-center">
-        <p className="font-ui text-[9px] font-semibold tracking-[0.2em] text-[#6A5B53] sm:text-[10px]">
-          • TECNOLOGÍA A LA MEDIDA • HACKATÓN MÉXICO 2026 •
-        </p>
-      </footer>
-
-      <CenefaTrim position="bottom" />
     </div>
   );
 }

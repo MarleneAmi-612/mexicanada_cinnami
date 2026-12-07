@@ -43,9 +43,11 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [isAdvancing, setIsAdvancing] = useState(false);
+  const [isRightPanelScrolling, setIsRightPanelScrolling] = useState(false);
 
   const businessNameInputRef = useRef(null);
   const ownerNameInputRef = useRef(null);
+  const rightPanelRef = useRef(null);
   const pinInputRefs = useRef([]);
   const pinRevealTimeoutRef = useRef(null);
   const recognitionRef = useRef(null);
@@ -53,12 +55,16 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
   const recognitionRestartTimeoutRef = useRef(null);
   const voiceFallbackTimeoutRef = useRef(null);
   const completionTimeoutRef = useRef(null);
+  const scrollResetTimeoutRef = useRef(null);
   const { copy, colors } = THEME_CONFIG;
 
   useEffect(() => {
     return () => {
       if (completionTimeoutRef.current) {
         clearTimeout(completionTimeoutRef.current);
+      }
+      if (scrollResetTimeoutRef.current) {
+        clearTimeout(scrollResetTimeoutRef.current);
       }
       if (pinRevealTimeoutRef.current) {
         clearTimeout(pinRevealTimeoutRef.current);
@@ -87,6 +93,15 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
 
     if (step === 1) businessNameInputRef.current?.focus({ preventScroll: true });
     if (step === 2) ownerNameInputRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  useEffect(() => {
+    rightPanelRef.current?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+    setIsRightPanelScrolling(false);
+    if (scrollResetTimeoutRef.current) {
+      clearTimeout(scrollResetTimeoutRef.current);
+    }
   }, [step]);
 
   const handleBack = () => {
@@ -334,16 +349,26 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
     }, 1400);
   };
 
+  const handleRightPanelScroll = () => {
+    setIsRightPanelScrolling(true);
+    if (scrollResetTimeoutRef.current) {
+      clearTimeout(scrollResetTimeoutRef.current);
+    }
+    scrollResetTimeoutRef.current = window.setTimeout(() => {
+      setIsRightPanelScrolling(false);
+    }, 650);
+  };
+
   const stepLabels = ['Tu negocio', 'Tu nombre', 'Tu PIN', 'Tu asistente'];
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-[#2C221E]">
+    <div className="flex min-h-0 flex-1 flex-col bg-canvas text-[#2C221E] lg:min-h-0">
       <header className="relative z-10 flex w-full items-center px-5 pt-3 sm:px-8 lg:px-12">
         <BrandLogo variant="horizontal" className="!h-16 !w-44 sm:!h-[4.5rem] sm:!w-52" />
       </header>
 
-      <main className="flex w-full flex-1 items-stretch">
-        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 lg:grid-cols-[0.9fr_1.1fr]">
+      <main className="flex min-h-0 w-full flex-1 items-stretch">
+        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 lg:h-full lg:min-h-0 lg:grid-cols-[0.9fr_1.1fr]">
           <section className="hidden flex-col items-center justify-center border-b border-[#E5D0B4]/70 px-6 py-5 text-center sm:px-10 lg:flex lg:border-b-0 lg:border-r lg:px-12 lg:py-8">
             <p className="mb-3 font-ui text-[10px] font-bold tracking-[0.24em] text-[#094909] sm:text-xs">
               POCO A POCO, A TU MANERA
@@ -359,8 +384,14 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
             </div>
           </section>
 
-          <section className="flex min-w-0 flex-col justify-center px-5 py-6 sm:px-10 sm:py-8 lg:px-16 lg:py-8">
-            <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col">
+          <section
+            ref={rightPanelRef}
+            onScroll={handleRightPanelScroll}
+            className={`onboarding-scroll-panel flex min-w-0 flex-col justify-center px-5 py-6 sm:px-10 sm:py-8 lg:min-h-0 lg:justify-start lg:overflow-y-auto lg:overscroll-contain lg:px-16 lg:py-8 ${
+              isRightPanelScrolling ? 'is-scrolling' : ''
+            }`}
+          >
+            <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col lg:my-auto lg:flex-none">
               <div className="mb-5">
                 <div className="mb-3 flex items-center justify-between">
                   <button
@@ -739,14 +770,6 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
         </div>
       </main>
 
-      <footer className="flex w-full flex-col items-center border-t border-[#E5D0B4]/70 px-4 py-3 text-center">
-        <p className="font-ui text-[10px] font-semibold tracking-[0.16em] text-[#6A5B53]">
-          HACKATÓN MÉXICO 2026
-        </p>
-        <p className="mt-1.5 font-ui text-xs text-[#6A5B53]">
-          Demo · Tus datos solo viven en esta sesión.
-        </p>
-      </footer>
     </div>
   );
 }

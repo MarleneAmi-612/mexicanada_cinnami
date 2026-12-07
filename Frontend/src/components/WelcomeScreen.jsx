@@ -8,7 +8,7 @@
 
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { THEME_CONFIG } from '../config/themeConfig';
-import { CenefaTrim, StorefrontGreeting } from './ArtisanalDecorations';
+import { StorefrontGreeting } from './ArtisanalDecorations';
 import BrandLogo from './BrandLogo';
 
 export default function WelcomeScreen({ onCreateSpace, onEnterBusiness }) {
@@ -17,9 +17,7 @@ export default function WelcomeScreen({ onCreateSpace, onEnterBusiness }) {
  
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-canvas text-[#2C221E]">
-      <CenefaTrim position="top" />
-
+    <div className="relative flex min-h-0 flex-1 w-full flex-col overflow-x-hidden bg-canvas text-[#2C221E]">
       <header className="relative z-10 flex w-full items-center justify-between gap-2 px-4 pt-5 sm:px-10 lg:px-14">
         <BrandLogo
           variant="horizontal"
@@ -101,17 +99,6 @@ export default function WelcomeScreen({ onCreateSpace, onEnterBusiness }) {
         </div>
       </main>
 
-      <footer className="relative z-10 flex w-full flex-col items-center px-4 pb-4 pt-1 text-center">
-        <p className="font-ui text-[9px] font-semibold tracking-[0.2em] text-[#6A5B53] sm:text-[10px]">
-          • TECNOLOGÍA A LA MEDIDA • HACKATÓN MÉXICO 2026 •
-        </p>
-        <nav aria-label="Enlaces legales" className="mt-2 flex items-center gap-5 font-ui text-[10px] text-[#6A5B53]/80">
-          <a className="underline-offset-4 hover:underline" href="#terminos">Términos de uso</a>
-          <a className="underline-offset-4 hover:underline" href="#privacidad">Privacidad</a>
-        </nav>
-      </footer>
-
-      <CenefaTrim position="bottom" />
     </div>
   );
 }

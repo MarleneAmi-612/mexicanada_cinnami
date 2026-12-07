@@ -6,7 +6,7 @@
  * 1) Muestra una breve transición de análisis ("Armando tu mostrador a la medida...").
  * 2) Consume la respuesta normalizada desde apiContract.js (adaptAIWidgetsResponse)
  *    sin usar ninguna llave cruda del backend en duro dentro de esta vista.
- * 3) Permite encender o apagar cada uno de los 4 widgets antes de confirmar
+ * 3) Presenta los módulos recomendados por el asistente y permite continuar
  *    con "Aprobar y abrir mi espacio".
  *
  * Qué es personalizable:
@@ -18,7 +18,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { THEME_CONFIG } from '../config/themeConfig';
 import { buildMockAIRecommendation } from '../services/apiContract';
-import { BotanicalDivider, CenefaTrim } from './ArtisanalDecorations';
+import { BotanicalDivider } from './ArtisanalDecorations';
 import BrandLogo from './BrandLogo';
 
 const ICON_COMPONENTS = {
@@ -58,15 +58,6 @@ export default function WidgetProposalScreen({ businessProfile, onBack, onApprov
     return () => clearTimeout(timer);
   }, [businessProfile]);
 
-  const handleToggleWidget = (targetUiId) => {
-    setAiProposal((prev) => ({
-      ...prev,
-      widgets: prev.widgets.map((widget) =>
-        widget.uiId === targetUiId ? { ...widget, enabled: !widget.enabled } : widget
-      ),
-    }));
-  };
-
   const enabledWidgets = aiProposal.widgets.filter((w) => w.enabled);
 
   const handleConfirm = () => {
@@ -75,9 +66,7 @@ export default function WidgetProposalScreen({ businessProfile, onBack, onApprov
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-canvas text-[#2C221E]">
-      <CenefaTrim position="top" />
-
+    <div className="flex min-h-0 flex-1 flex-col bg-canvas text-[#2C221E]">
       <main className="flex w-full flex-1 items-center px-0 py-8 lg:py-12">
         {isAnalyzing ? (
           <div className="mx-auto flex min-h-[65vh] w-full max-w-md flex-col items-center justify-center px-7 py-14 text-center animate-gentle-pop">
@@ -112,7 +101,7 @@ export default function WidgetProposalScreen({ businessProfile, onBack, onApprov
                 </em>
               </h1>
               <p className="mt-3 font-ui text-sm text-[#6A5B53] sm:text-base">
-                Quita o Agrega las piezas que necesites. Siempre podrás ajustarlas después.
+                Estos son los módulos que el asistente eligió para tu negocio.
               </p>
             </div>
 
@@ -121,7 +110,7 @@ export default function WidgetProposalScreen({ businessProfile, onBack, onApprov
             </div>
 
             <p className="mb-5 text-center font-ui text-sm text-[#6A5B53] sm:mb-7">
-              Toca las piezas para desactivar o activar.
+              Puedes agregar estos módulos cuando quieras desde tu espacio.
             </p>
 
             {/* Iteración estrictamente desacoplada sobre el contrato adaptado */}
@@ -131,27 +120,22 @@ export default function WidgetProposalScreen({ businessProfile, onBack, onApprov
                 return (
                   <motion.article
                     key={widget.uiId}
-                    onClick={() => handleToggleWidget(widget.uiId)}
                     initial={{ opacity: 0, y: 14 }}
                     animate={{ opacity: 1, y: 0 }}
-                    whileHover={{ y: -4 }}
-                    whileTap={{ scale: 0.99 }}
                     transition={{ duration: 0.22, delay: index * 0.045 }}
-                    className={`flex min-h-[390px] cursor-pointer flex-col rounded-2xl p-4 transition-all duration-200 ${
+                    className={`flex min-h-[390px] flex-col rounded-2xl p-4 ${
                       widget.enabled
                         ? 'bg-[#FFFDF9] shadow-md'
-                        : 'bg-[#FFFDF9] shadow-sm opacity-80 grayscale brightness-85 hover:shadow-md'
+                        : 'bg-[#FFFDF9] shadow-sm opacity-80 grayscale brightness-85'
                     }`}
                   >
                     <div
                       className="relative flex h-36 shrink-0 items-center justify-center overflow-hidden rounded-xl"
                       style={{ backgroundColor: `${widget.accentColor}12` }}
                     >
-                      {widget.aiRecommended && (
-                        <span className="absolute right-2 top-2 rounded-full bg-[#FFFDF9]/90 px-2.5 py-1 font-ui text-[10px] font-semibold text-[#2C221E] shadow-sm">
-                          Sugerido por IA
-                        </span>
-                      )}
+                      <span className="absolute right-2 top-2 rounded-full bg-[#FFFDF9]/90 px-2.5 py-1 font-ui text-[10px] font-semibold text-[#2C221E] shadow-sm">
+                        {widget.aiRecommended ? 'Sugerido por IA' : 'Disponible después'}
+                      </span>
                       <div
                         className="flex h-20 w-20 items-center justify-center rounded-full bg-[#FFFDF9]/70"
                         style={{ color: widget.accentColor }}
@@ -177,23 +161,8 @@ export default function WidgetProposalScreen({ businessProfile, onBack, onApprov
                             widget.enabled ? 'text-[#1E6B38]' : 'text-[#6A5B53]'
                           }`}
                         >
-                          {widget.enabled ? 'Activo' : 'Opcional'}
+                          {widget.enabled ? 'Incluido en tu espacio' : 'No incluido'}
                         </span>
-                        <button
-                          type="button"
-                          aria-pressed={widget.enabled}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleToggleWidget(widget.uiId);
-                          }}
-                          className={`rounded-full px-4 py-1.5 font-ui text-sm font-medium transition-all ${
-                            widget.enabled
-                              ? 'bg-[#1E6B38] text-white hover:bg-[#18582e]'
-                              : 'border border-[#1B3687] text-[#1B3687] hover:bg-[#1B3687]/5'
-                          }`}
-                        >
-                          {widget.enabled ? '✓ Agregado' : '+ Agregar'}
-                        </button>
                       </div>
                     </div>
                   </motion.article>
@@ -208,25 +177,17 @@ export default function WidgetProposalScreen({ businessProfile, onBack, onApprov
               </p>
               <button
                 type="button"
-                disabled={enabledWidgets.length === 0}
                 onClick={handleConfirm}
-                className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-6 py-3.5 font-ui text-lg font-bold text-white transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] sm:w-auto"
+                className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-6 py-3.5 font-ui text-lg font-bold text-white transition-all cursor-pointer active:scale-[0.98] sm:w-auto"
                 style={{ backgroundColor: colors.primary }}
               >
                 <span>{copy.proposal.approveCta}</span>
               </button>
             </div>
 
-            {enabledWidgets.length === 0 && (
-              <p className="text-center font-ui text-xs text-[#a6160b] mt-2">
-                Enciende al menos una herramienta para abrir tu mostrador.
-              </p>
-            )}
           </div>
         )}
       </main>
-
-      <CenefaTrim position="bottom" />
     </div>
   );
 }

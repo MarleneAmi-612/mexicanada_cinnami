@@ -43,6 +43,33 @@
   }
 }
 
+.onboarding-scroll-panel {
+  scrollbar-width: none;
+}
+
+.onboarding-scroll-panel::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.onboarding-scroll-panel.is-scrolling {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(107, 83, 67, 0.5) transparent;
+}
+
+.onboarding-scroll-panel.is-scrolling::-webkit-scrollbar {
+  width: 5px;
+}
+
+.onboarding-scroll-panel.is-scrolling::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.onboarding-scroll-panel.is-scrolling::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(107, 83, 67, 0.5);
+}
+
 /* Números tabulares para precios, contadores de inventario y teclado numérico */
 .tabular-nums {
   font-variant-numeric: tabular-nums;

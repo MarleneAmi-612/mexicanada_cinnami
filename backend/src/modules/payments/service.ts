@@ -219,6 +219,19 @@ export interface WebhookResult {
  * Recibe un webhook de pey. `rawBody` debe ser el cuerpo CRUDO (sin parsear): la firma se calcula sobre él.
  * Evento + efecto se guardan en UNA transacción: si algo falla, nada queda a medias y la reentrega lo reprocesa.
  */
+/**
+ * Minimización de datos: el webhook trae la CLABE del pagador (metadata.clabe). No la necesitamos para nada
+ * (conciliamos por transactionId, codiQrId y la clave de rastreo), así que solo guardamos sus últimos 4 dígitos.
+ */
+export function redactPayload(payload: unknown): unknown {
+  if (!payload || typeof payload !== 'object') return payload;
+  const p = payload as { metadata?: unknown };
+  if (!p.metadata || typeof p.metadata !== 'object') return payload;
+  const md = { ...(p.metadata as Record<string, unknown>) };
+  if (typeof md.clabe === 'string') md.clabe = `****${md.clabe.slice(-4)}`;
+  return { ...p, metadata: md };
+}
+
 export async function receiveWebhook(ctx: AppContext, rawBody: Buffer, headers: Record<string, string | string[] | undefined>): Promise<WebhookResult> {
   const flat: Record<string, string> = {};
   for (const [k, v] of Object.entries(headers)) if (typeof v === 'string') flat[k.toLowerCase()] = v;
@@ -236,7 +249,7 @@ export async function receiveWebhook(ctx: AppContext, rawBody: Buffer, headers: 
   return ctx.db.tx(async (q) => {
     const ins = await q.query(
       `INSERT INTO webhook_events (webhook_id, type, payload) VALUES ($1, $2, $3) ON CONFLICT (webhook_id) DO NOTHING`,
-      [webhookId, type, JSON.stringify(payload)],
+      [webhookId, type, JSON.stringify(redactPayload(payload))],
     );
     if (ins.rowCount === 0) return { outcome: 'duplicate_delivery' as const };
 
@@ -254,7 +267,7 @@ export async function receiveWebhook(ctx: AppContext, rawBody: Buffer, headers: 
       amountPesos: parsed.data.amount,
       datePaid: parsed.data.datePaid,
       source: 'webhook',
-      raw: payload,
+      raw: redactPayload(payload),
     });
     return finish(r);
   });

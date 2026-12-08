@@ -111,19 +111,34 @@ El orden de bloqueo es fijo (venta → intento/clientes/productos, productos por
 - **numRef** (1–7 dígitos) sale de una secuencia de PostgreSQL; `saleId` va en `metadata`. Se envía siempre porque
   otros participantes reportaron que sin `numRef` el cobro fallaba al aprobarse.
 - **Voz.** El backend recibe texto. El frontend puede dictar con la API de voz del navegador y mandar el texto.
-- **Auth.** Cookie de sesión `httpOnly`, `SameSite=Lax`, token guardado como hash; además se rechazan peticiones
+- **Auth.** Cookie de sesión `httpOnly`, `SameSite=Lax` (`COOKIE_SAMESITE=none` si el frontend vive en otro dominio), token guardado como hash; además se rechazan peticiones
   que cambian datos desde un origen no listado en `CORS_ORIGINS`.
+
+## Verificado contra pey real (8 de diciembre de 2026)
+
+Un cobro de $0.01 en **producción** (sin sandbox) recorrió el flujo completo contra el servicio desplegado:
+`POST /codi/qr` → QR pagado desde otra cuenta CoDi → webhook `codi.qr.payment_received` entregado (200) → venta `paid`
+(pago `applied`) → inventario descontado una sola vez → resumen con el ingreso.
+
+- **Secreto del webhook:** es compatible con Standard Webhooks en base64 (`PEY_WEBHOOK_SECRET_FORMAT=base64`, el valor por defecto).
+- **`metadata` sí regresa** en el webhook: `metadata.externalMetadata` trae el `saleId` y el `workspaceId` que mandamos al crear el QR.
+- **Payload real:** `amount` (pesos, p. ej. 0.01), `codiQrId`, `transactionId` (ULID), `datePaid` (segundos Unix), `numRef`, `concept`,
+  `bankAccountId` (null si no se envió al crear el QR) y `metadata` (`clabe` del pagador, `bankCode`, `accountType`, `trackingKey`, `externalMetadata`).
+- **Minimización de datos:** de la CLABE del pagador solo se guardan los últimos 4 dígitos (`redactPayload`); se concilia por
+  `transactionId`, `codiQrId` y clave de rastreo.
+- **Cuenta de destino:** por defecto, la cuenta CoDi ligada a la API key. `PEY_BANK_ACCOUNT_ID` permite apuntar a otra cuenta con CoDi activo.
+- **LLM real:** el asistente corre con Gemini en producción, con reglas de respaldo si falla (`FallbackRecommender`).
 
 ## Qué NO está probado todavía (honestidad)
 
-- **Contra pey real:** nada. El primer cobro de $0.01 con producción confirmará: formato del secreto del webhook,
-  si `metadata` regresa en el webhook, y los campos exactos del payload.
 - **Reintentos de pey:** la documentación no los describe; el handler responde 200 tras guardar y es idempotente.
 - **Conciliación manual:** los pagos en `needs_review` se ven en el resumen y la bitácora, pero no hay pantalla ni
   endpoint de resolución (futuro).
 - **Pago por notificación push (`/codi/pn`):** no implementado; el MVP usa QR.
 - **Tareas programadas:** el vencimiento se reconcilia al consultar/refrescar; falta un job periódico.
-- **LLM:** `LlmRecommender` está probado con respuestas simuladas, no con la API real.
+- **Pagos duplicados o con importe distinto en producción:** cubiertos por pruebas automáticas con webhooks firmados, no repetidos con dinero real.
+- **Varios comercios:** hoy los cobros llegan a la cuenta ligada a la API key. Un producto multi-comercio debe usar la cuenta
+  de cada comercio (el backend ya acepta una cuenta de destino) y no concentrar pagos de terceros en una sola cuenta.
 
 ## Pendientes de la ampliación (decidir con el frontend)
 

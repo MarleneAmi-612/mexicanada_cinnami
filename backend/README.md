@@ -40,8 +40,21 @@ como lo haría pey y lo pasa por el mismo handler real (verificación de firma, 
    Pey permite un webhook por API key.
 3. `.env`: `PEY_MODE=real`, `PEY_API_KEY=...`, `PEY_WEBHOOK_SECRET=...`, `NODE_ENV=production`.
 4. Primer cobro real de **$0.01** (no hay sandbox ni reembolsos). Revisa en el portal "Webhook Logs".
-5. Si la verificación de firma falla con un secreto válido, prueba `PEY_WEBHOOK_SECRET_FORMAT=raw`
-   (Standard Webhooks espera base64, y la documentación de pey no detalla el formato).
+5. El secreto de pey es compatible con el formato por defecto (`base64`), verificado con un cobro real. Solo si en otro
+   entorno la firma fallara con un secreto válido, prueba `PEY_WEBHOOK_SECRET_FORMAT=raw`.
+6. Opcional: `PEY_BANK_ACCOUNT_ID` para cobrar a otra cuenta con CoDi activo.
+
+## Cuenta de demostración para el Jurado
+
+Define `DEMO_USER_EMAIL` y `DEMO_USER_PASSWORD` (en el panel del hosting, nunca en el repo): al arrancar se crea, una sola
+vez, ese usuario con su negocio de tamales ya cargado (módulos, productos, clientes, historia, gastos). Es idempotente.
+
+## Despliegue (Render)
+
+Servicio web con *Root Directory* `backend`, build `npm ci --include=dev && npm run build`, start `npm start`, health check
+`/health`, y una base PostgreSQL. Variables: `NODE_ENV=production`, `DATABASE_URL` (la interna), `PEY_MODE=real`,
+`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `ASSISTANT_MODE=llm`, `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `COOKIE_SAMESITE=none`,
+`CORS_ORIGINS` (dominio del frontend). Ver `render.yaml`.
 
 Las claves viven solo en el servidor: nunca en el repositorio ni en el cliente.
 

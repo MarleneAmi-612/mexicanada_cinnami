@@ -18,6 +18,9 @@ const schema = z.object({
   PEY_QR_EXPIRATION_SECONDS: z.coerce.number().int().min(360).default(600),
   // Permite cargar datos de demostración (POST /workspaces/:id/dev/seed-demo). Fuera de producción siempre está permitido.
   DEMO_SEED: z.enum(['true', 'false']).default('false'),
+  /** Cuenta de demostración fija para el Jurado (opcional). Se crea sola al arrancar. */
+  DEMO_USER_EMAIL: z.string().default(''),
+  DEMO_USER_PASSWORD: z.string().default(''),
   ASSISTANT_MODE: z.enum(['rules', 'llm']).default('rules'),
   /** Qué servicio usa el asistente cuando ASSISTANT_MODE=llm. */
   LLM_PROVIDER: z.enum(['anthropic', 'gemini']).default('anthropic'),
@@ -45,6 +48,12 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   }
   if (env.COOKIE_SAMESITE === 'none' && env.NODE_ENV !== 'production') {
     throw new Error('COOKIE_SAMESITE=none requiere NODE_ENV=production (la cookie debe ser Secure)');
+  }
+  if ((env.DEMO_USER_EMAIL === '') !== (env.DEMO_USER_PASSWORD === '')) {
+    throw new Error('DEMO_USER_EMAIL y DEMO_USER_PASSWORD deben definirse juntos');
+  }
+  if (env.DEMO_USER_PASSWORD && env.DEMO_USER_PASSWORD.length < 8) {
+    throw new Error('DEMO_USER_PASSWORD requiere al menos 8 caracteres');
   }
   return env;
 }

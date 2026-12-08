@@ -5,6 +5,7 @@ import { createPgDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
 import type { AppContext } from './http/context.js';
 import { buildRecommender } from './modules/assistant/factory.js';
+import { ensureDemoAccount } from './modules/demo/account.js';
 import { HttpPeyClient, SimulatedPeyClient } from './modules/payments/pey-client.js';
 import { WidgetRegistry } from './modules/registry/registry.js';
 
@@ -20,11 +21,16 @@ const recommender = assistant.recommender;
 const ctx: AppContext = {
   env,
   db,
-  pey: env.PEY_MODE === 'real' ? new HttpPeyClient(env.PEY_API_BASE_URL, env.PEY_API_KEY) : new SimulatedPeyClient(),
+  pey: env.PEY_MODE === 'real' ? new HttpPeyClient(env.PEY_API_BASE_URL, env.PEY_API_KEY, fetch, 10000, env.PEY_BANK_ACCOUNT_ID || undefined) : new SimulatedPeyClient(),
   recommender,
   registry: new WidgetRegistry(),
   now: () => new Date(),
 };
+
+if (env.DEMO_USER_EMAIL) {
+  const d = await ensureDemoAccount(ctx, { email: env.DEMO_USER_EMAIL, password: env.DEMO_USER_PASSWORD });
+  console.log(`Cuenta de demostración lista (${d.created ? 'creada' : 'ya existía'}${d.seeded ? ', datos cargados' : ''})`);
+}
 
 const server = createApp(ctx).listen(env.PORT, () => {
   console.log(`Mexicanada backend en :${env.PORT} (pey: ${env.PEY_MODE}, asistente: ${assistant.label})`);

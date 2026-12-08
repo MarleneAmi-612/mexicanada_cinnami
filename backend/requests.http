@@ -3,7 +3,7 @@
 # Haz clic en "Send Request" sobre cada bloque, EN ORDEN. La cookie de sesión se guarda sola.
 # Para el cobro real usa PEY_MODE=real; para ensayar sin dinero deja PEY_MODE=simulated.
 
-@host = http://localhost:3100
+@host = https://mexicanada-cinnami.onrender.com
 @json = application/json
 
 ### 0. ¿Está vivo el servidor?
@@ -52,7 +52,7 @@ GET {{host}}/workspaces/{{wsId}}/layout
 POST {{host}}/workspaces/{{wsId}}/products
 Content-Type: {{json}}
 
-{ "name": "Tamal verde", "priceCents": 2500, "stock": 10 }
+{ "name": "Tamal verde", "priceCents": 1, "stock": 10 }
 
 ###
 @productId = {{prod.response.body.$.product.id}}
@@ -62,7 +62,7 @@ Content-Type: {{json}}
 POST {{host}}/workspaces/{{wsId}}/sales
 Content-Type: {{json}}
 
-{ "items": [ { "productId": "{{productId}}", "qty": 2 } ] }
+{ "items": [ { "productId": "{{productId}}", "qty": 1 } ] }
 
 ###
 @saleId = {{sale.response.body.$.sale.id}}

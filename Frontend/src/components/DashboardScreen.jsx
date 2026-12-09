@@ -214,6 +214,8 @@ export default function DashboardScreen({
   const [newStock, setNewStock] = useState('10');
   const [customChargeAmount, setCustomChargeAmount] = useState('');
   const [customChargeConcept, setCustomChargeConcept] = useState('');
+  const [isOpeningCodiCharge, setIsOpeningCodiCharge] = useState(false);
+  const [codiChargeError, setCodiChargeError] = useState('');
   const [widgetColumns, setWidgetColumns] = useState(() =>
     readWidgetColumns(activeWidgetIds)
   );
@@ -414,19 +416,37 @@ export default function DashboardScreen({
     setShowNewProductForm(false);
   };
 
-  const handleCustomCodiSubmit = (e) => {
+  const requestCodiCharge = async (chargeRequest) => {
+    if (isOpeningCodiCharge) return false;
+    setIsOpeningCodiCharge(true);
+    setCodiChargeError('');
+    try {
+      await onOpenCodiCharge(chargeRequest);
+      return true;
+    } catch (error) {
+      console.error('No se pudo iniciar el cobro CoDi.', error);
+      setCodiChargeError(error.message || 'No se pudo iniciar el cobro. Intenta de nuevo.');
+      return false;
+    } finally {
+      setIsOpeningCodiCharge(false);
+    }
+  };
+
+  const handleCustomCodiSubmit = async (e) => {
     e.preventDefault();
     const parsed = Number(customChargeAmount);
     if (Number.isNaN(parsed) || parsed <= 0) return;
 
-    onOpenCodiCharge({
+    const chargeStarted = await requestCodiCharge({
       totalAmount: parsed,
       items: [],
       customConcept: customChargeConcept.trim() || 'Cobro rápido directo',
     });
 
-    setCustomChargeAmount('');
-    setCustomChargeConcept('');
+    if (chargeStarted) {
+      setCustomChargeAmount('');
+      setCustomChargeConcept('');
+    }
   };
 
   const handleNavigate = (view) => {
@@ -779,11 +799,15 @@ export default function DashboardScreen({
               type="submit"
               onPointerDown={(event) => event.stopPropagation()}
               onTouchStart={(event) => event.stopPropagation()}
-              disabled={!customChargeAmount || Number(customChargeAmount) <= 0}
+              disabled={
+                isOpeningCodiCharge ||
+                !customChargeAmount ||
+                Number(customChargeAmount) <= 0
+              }
               className="min-h-[44px] w-full rounded-xl px-4 font-ui text-sm font-bold text-white disabled:opacity-40"
               style={{ backgroundColor: colors.primary }}
             >
-              Generar QR de cobro rápido
+              {isOpeningCodiCharge ? 'Preparando cobro...' : 'Generar QR de cobro rápido'}
             </button>
           </form>
           <div className="space-y-2.5">
@@ -934,10 +958,10 @@ export default function DashboardScreen({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="font-ui text-lg font-medium text-[#2C221E]/80 sm:text-xl">
+                    <p className="break-words font-ui text-lg font-medium text-[#2C221E]/80 sm:text-xl">
                       Hola, {businessProfile.ownerName || 'Comerciante'}
                     </p>
-                    <h1 className="mt-0.5 truncate font-serif text-3xl font-bold text-[#2C221E] sm:text-4xl">
+                    <h1 className="mt-0.5 break-words font-serif text-3xl font-bold leading-tight text-[#2C221E] sm:text-4xl">
                       {businessProfile.businessName || 'Mi negocio'}
                     </h1>
                     <p className="mt-1 inline-flex items-center gap-1.5 font-ui text-xs font-bold text-[#1E6B38] sm:text-sm">
@@ -1039,6 +1063,14 @@ export default function DashboardScreen({
             data-tour="tour-checkout"
             className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#2C221E]/10 bg-[#FFFDF9]/95 px-4 py-3 backdrop-blur-md"
           >
+            {codiChargeError && (
+              <p
+                role="alert"
+                className="mb-2 rounded-xl border border-[#A8241C]/20 bg-[#FAF2E6] px-3 py-2 font-ui text-xs text-[#A8241C]"
+              >
+                {codiChargeError}
+              </p>
+            )}
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <div className="min-w-0">
                 {cartItemCount > 0 ? (
@@ -1058,9 +1090,9 @@ export default function DashboardScreen({
               </div>
               <button
                 type="button"
-                disabled={cartTotal <= 0}
+                disabled={cartTotal <= 0 || isOpeningCodiCharge}
                 onClick={() =>
-                  onOpenCodiCharge({
+                  requestCodiCharge({
                     totalAmount: cartTotal,
                     items: cartItemsList,
                   })
@@ -1068,8 +1100,14 @@ export default function DashboardScreen({
                 className="min-h-12 shrink-0 rounded-2xl px-5 py-2.5 font-ui text-base font-bold text-white shadow-sm transition-transform active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 sm:px-7 sm:text-lg"
                 style={{ backgroundColor: colors.primary }}
               >
-                {copy.dashboard.checkoutCtaPrefix} ${formatMxn(cartTotal)}{' '}
-                {copy.dashboard.checkoutCtaSuffix}
+                {isOpeningCodiCharge
+                  ? 'Preparando cobro...'
+                  : (
+                    <>
+                      {copy.dashboard.checkoutCtaPrefix} ${formatMxn(cartTotal)}{' '}
+                      {copy.dashboard.checkoutCtaSuffix}
+                    </>
+                  )}
               </button>
             </div>
           </div>

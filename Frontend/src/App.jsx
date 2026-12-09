@@ -17,7 +17,7 @@
  * Los valores iniciales de ejemplo provienen de THEME_CONFIG.initialData.
  */
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import CodiChargeModal from './components/CodiChargeModal';
 import DashboardScreen from './components/DashboardScreen';
 import { GlobalModalProvider } from './components/GlobalModalProvider';
@@ -29,6 +29,12 @@ import WelcomeScreen from './components/WelcomeScreen';
 import WidgetProposalScreen from './components/WidgetProposalScreen';
 import { THEME_CONFIG } from './config/themeConfig';
 import { UI_WIDGET_IDS } from './services/apiContract';
+import {
+  buildDemoCredentials,
+  initiateCodiCharge,
+  registerOrLoginDemoSession,
+  USE_MOCK,
+} from './services/codiService';
 
 const DEFAULT_ALL_WIDGETS = [
   UI_WIDGET_IDS.POS_SALES,
@@ -46,57 +52,21 @@ const DEFAULT_BUSINESS_PROFILE = {
   logoDataUrl: '',
 };
 
-function readDemoProfile() {
-  try {
-    const storedProfile = window.localStorage.getItem(DEMO_PROFILE_STORAGE_KEY);
-    if (!storedProfile) {
-      return {
-        businessProfile: DEFAULT_BUSINESS_PROFILE,
-        activeWidgetIds: DEFAULT_ALL_WIDGETS,
-      };
-    }
-
-    const parsedProfile = JSON.parse(storedProfile);
-    const profile = parsedProfile?.businessProfile;
-    if (!profile || typeof profile !== 'object' || Array.isArray(profile)) {
-      throw new Error('El perfil de demostración guardado no es válido.');
-    }
-
-    const knownWidgetIds = new Set(Object.values(UI_WIDGET_IDS));
-    const savedWidgetIds = Array.isArray(parsedProfile.activeWidgetIds)
-      ? [...new Set(parsedProfile.activeWidgetIds.filter((id) => knownWidgetIds.has(id)))]
-      : DEFAULT_ALL_WIDGETS;
-
-    return {
-      businessProfile: {
-        ...DEFAULT_BUSINESS_PROFILE,
-        ...profile,
-        pin: /^\d{4}$/.test(String(profile.pin || ''))
-          ? String(profile.pin)
-          : THEME_CONFIG.brand.demoPin,
-      },
-      activeWidgetIds: savedWidgetIds,
-    };
-  } catch (error) {
-    console.error('No se pudo recuperar el perfil de demostración guardado.', error);
-    return {
-      businessProfile: DEFAULT_BUSINESS_PROFILE,
-      activeWidgetIds: DEFAULT_ALL_WIDGETS,
-    };
-  }
-}
+const EMPTY_REGISTRATION_DRAFT = {
+  businessName: '',
+  ownerName: '',
+  pin: '',
+  prompt: '',
+  logoDataUrl: '',
+};
 
 export default function App() {
   const [screen, setScreen] = useState('welcome');
   const [editingStepRequest, setEditingStepRequest] = useState(null);
-  const [initialDemoProfile] = useState(readDemoProfile);
+  const [registrationDraft, setRegistrationDraft] = useState(EMPTY_REGISTRATION_DRAFT);
   const [persistenceError, setPersistenceError] = useState('');
-  const [businessProfile, setBusinessProfile] = useState(
-    () => initialDemoProfile.businessProfile
-  );
-  const [activeWidgetIds, setActiveWidgetIds] = useState(
-    () => initialDemoProfile.activeWidgetIds
-  );
+  const [businessProfile, setBusinessProfile] = useState(DEFAULT_BUSINESS_PROFILE);
+  const [activeWidgetIds, setActiveWidgetIds] = useState(DEFAULT_ALL_WIDGETS);
   const [products, setProducts] = useState(THEME_CONFIG.initialData.products);
   const [cart, setCart] = useState({});
   const [todayRevenue, setTodayRevenue] = useState(THEME_CONFIG.initialData.todayRevenue);
@@ -107,12 +77,14 @@ export default function App() {
     }))
   );
 
-  // Control del Mini-Tutorial Spotlight en primera entrada al Dashboard
-  const [hasSeenTour, setHasSeenTour] = useState(false);
+  // La guía se abre al confirmar un espacio nuevo o desde el botón "Guía".
   const [isTourOpen, setIsTourOpen] = useState(false);
 
   // Estado del cobro CoDi en vivo
   const [activeCharge, setActiveCharge] = useState(null);
+  const [workspaceId, setWorkspaceId] = useState(null);
+  const [workspaceSessionEmail, setWorkspaceSessionEmail] = useState(null);
+  const processedPaymentIdsRef = useRef(new Set());
 
   const persistDemoProfile = (profile, widgetIds) => {
     try {
@@ -137,9 +109,7 @@ export default function App() {
   };
 
   const handleOnboardingComplete = (collectedData) => {
-    const nextProfile = { ...businessProfile, ...collectedData };
-    persistDemoProfile(nextProfile, activeWidgetIds);
-    setBusinessProfile(nextProfile);
+    setRegistrationDraft((currentDraft) => ({ ...currentDraft, ...collectedData }));
     setEditingStepRequest(null);
     setScreen('proposal');
   };
@@ -155,12 +125,12 @@ export default function App() {
   };
 
   const handleApproveWidgets = (selectedUiIds) => {
-    persistDemoProfile(businessProfile, selectedUiIds);
+    const confirmedProfile = { ...registrationDraft };
+    if (!persistDemoProfile(confirmedProfile, selectedUiIds)) return;
+    setBusinessProfile(confirmedProfile);
     setActiveWidgetIds(selectedUiIds);
     setScreen('dashboard');
-    if (!hasSeenTour) {
-      setIsTourOpen(true);
-    }
+    setIsTourOpen(true);
   };
 
   const handleToggleWidget = (widgetId) => {
@@ -172,16 +142,28 @@ export default function App() {
     return saved;
   };
 
-  const handlePinLoginSuccess = () => {
+  const handlePinLoginSuccess = ({ businessProfile: savedProfile, activeWidgetIds: savedWidgetIds }) => {
+    setBusinessProfile(savedProfile);
+    setActiveWidgetIds(savedWidgetIds);
+    setIsTourOpen(false);
     setScreen('dashboard');
-    if (!hasSeenTour) {
-      setIsTourOpen(true);
-    }
+  };
+
+  const handleStartRegistration = () => {
+    setRegistrationDraft({ ...EMPTY_REGISTRATION_DRAFT });
+    setEditingStepRequest(null);
+    setIsTourOpen(false);
+    setScreen('onboarding');
+  };
+
+  const handleReturnToWelcome = () => {
+    setRegistrationDraft({ ...EMPTY_REGISTRATION_DRAFT });
+    setEditingStepRequest(null);
+    setScreen('welcome');
   };
 
   const handleFinishTour = () => {
     setIsTourOpen(false);
-    setHasSeenTour(true);
   };
 
   // Acciones de carrito e inventario
@@ -229,18 +211,63 @@ export default function App() {
     setProducts((prev) => [newProduct, ...prev]);
   };
 
-  const handleOpenCodiCharge = ({ totalAmount, items, customConcept }) => {
-    const txId = `CODI-${Math.floor(1000 + Math.random() * 9000)}`;
-    setActiveCharge({
-      transactionId: txId,
+  const handleOpenCodiCharge = async ({ totalAmount, items, customConcept }) => {
+    let activeWorkspaceId = workspaceId;
+    let activeSessionEmail = workspaceSessionEmail;
+    const profileEmail = USE_MOCK
+      ? null
+      : buildDemoCredentials(businessProfile).email;
+    if (
+      !USE_MOCK &&
+      (!activeWorkspaceId || activeSessionEmail !== profileEmail)
+    ) {
+      const session = await registerOrLoginDemoSession(businessProfile);
+      activeWorkspaceId = session.workspaceId;
+      activeSessionEmail = profileEmail;
+      setWorkspaceId(activeWorkspaceId);
+      setWorkspaceSessionEmail(activeSessionEmail);
+    }
+
+    const charge = await initiateCodiCharge({
+      workspaceId: activeWorkspaceId,
+      items: items || [],
+      fallbackAmountMxn: totalAmount,
+      concept: customConcept,
       businessName: businessProfile.businessName,
-      totalAmount,
+    });
+    const itemCount = (items || []).reduce(
+      (total, item) => total + (Number(item.quantity) || 0),
+      0
+    );
+    const fallbackConcept =
+      customConcept ||
+      (itemCount > 0
+        ? `Cobro ${businessProfile.businessName} (${itemCount} ${itemCount === 1 ? 'artículo' : 'artículos'})`
+        : `Cobro directo ${businessProfile.businessName}`);
+
+    setActiveCharge({
+      ...charge,
+      workspaceId: activeWorkspaceId,
+      businessName: businessProfile.businessName,
       items: items || [],
       customConcept,
+      concept: charge.concept || fallbackConcept,
     });
   };
 
-  const handlePaymentConfirmed = ({ transactionId, amount, concept, items }) => {
+  const handlePaymentConfirmed = useCallback(({
+    transactionId,
+    saleId,
+    chargeId,
+    amount,
+    concept,
+    items,
+    confirmedAt,
+  }) => {
+    const paymentId = saleId || chargeId || transactionId;
+    if (paymentId && processedPaymentIdsRef.current.has(paymentId)) return;
+    if (paymentId) processedPaymentIdsRef.current.add(paymentId);
+
     // 1. Sumar el monto al total cobrado hoy
     setTodayRevenue((prev) => prev + Number(amount || 0));
 
@@ -261,7 +288,8 @@ export default function App() {
     }
 
     // 3. Registrar la transacción en el historial CoDi
-    const now = new Date();
+    const confirmedDate = confirmedAt ? new Date(confirmedAt) : new Date();
+    const now = Number.isNaN(confirmedDate.getTime()) ? new Date() : confirmedDate;
     const formattedTime = now.toLocaleTimeString('es-MX', {
       hour: '2-digit',
       minute: '2-digit',
@@ -270,7 +298,7 @@ export default function App() {
 
     setTransactions((prev) => [
       {
-        id: transactionId,
+        id: paymentId || transactionId,
         concept: concept || 'Cobro CoDi confirmado',
         amount,
         time: formattedTime,
@@ -279,7 +307,7 @@ export default function App() {
       },
       ...prev,
     ]);
-  };
+  }, []);
 
   return (
     <GlobalModalProvider>
@@ -307,15 +335,13 @@ export default function App() {
         >
           {screen === 'welcome' && (
             <WelcomeScreen
-              onCreateSpace={() => setScreen('onboarding')}
+              onCreateSpace={handleStartRegistration}
               onEnterBusiness={() => setScreen('pin-login')}
             />
           )}
 
           {screen === 'pin-login' && (
             <PinLoginScreen
-              expectedPin={businessProfile.pin}
-              businessName={businessProfile.businessName}
               onSuccess={handlePinLoginSuccess}
               onBack={() => setScreen('welcome')}
             />
@@ -323,17 +349,17 @@ export default function App() {
 
           {screen === 'onboarding' && (
             <OnboardingWizard
-              initialData={businessProfile}
+              initialData={registrationDraft}
               editingStepRequest={editingStepRequest}
               onCancelSingleEdit={handleCancelSingleEdit}
-              onBackToWelcome={() => setScreen('welcome')}
+              onBackToWelcome={handleReturnToWelcome}
               onComplete={handleOnboardingComplete}
             />
           )}
 
           {screen === 'proposal' && (
             <WidgetProposalScreen
-              businessProfile={businessProfile}
+              businessProfile={registrationDraft}
               onEditField={handleEditProfileField}
               onApprove={handleApproveWidgets}
             />

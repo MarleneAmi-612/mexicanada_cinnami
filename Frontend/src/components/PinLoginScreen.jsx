@@ -14,16 +14,73 @@
 import { ArrowLeft, Delete } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { THEME_CONFIG } from '../config/themeConfig';
+import { UI_WIDGET_IDS } from '../services/apiContract';
 import BrandLogo from './BrandLogo';
 
 const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
+const DEMO_PROFILE_STORAGE_KEY = 'mexicanada_demo_profile';
+const DEFAULT_BUSINESS_PROFILE = {
+  businessName: THEME_CONFIG.brand.defaultBusinessName,
+  ownerName: THEME_CONFIG.brand.defaultOwnerName,
+  pin: THEME_CONFIG.brand.demoPin,
+  prompt: '',
+  logoDataUrl: '',
+};
+const DEFAULT_ACTIVE_WIDGET_IDS = [
+  UI_WIDGET_IDS.POS_SALES,
+  UI_WIDGET_IDS.INVENTORY,
+  UI_WIDGET_IDS.CODI_PAYMENTS,
+  UI_WIDGET_IDS.DAILY_METRICS,
+];
 
-export default function PinLoginScreen({ expectedPin, businessName, onSuccess, onBack }) {
+function readDemoProfile() {
+  try {
+    const storedProfile = window.localStorage.getItem(DEMO_PROFILE_STORAGE_KEY);
+    if (!storedProfile) {
+      return {
+        businessProfile: DEFAULT_BUSINESS_PROFILE,
+        activeWidgetIds: DEFAULT_ACTIVE_WIDGET_IDS,
+      };
+    }
+
+    const parsedProfile = JSON.parse(storedProfile);
+    const profile = parsedProfile?.businessProfile;
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile)) {
+      throw new Error('El perfil de demostración guardado no es válido.');
+    }
+
+    const knownWidgetIds = new Set(Object.values(UI_WIDGET_IDS));
+    const activeWidgetIds = Array.isArray(parsedProfile.activeWidgetIds)
+      ? [...new Set(parsedProfile.activeWidgetIds.filter((id) => knownWidgetIds.has(id)))]
+      : DEFAULT_ACTIVE_WIDGET_IDS;
+
+    return {
+      businessProfile: {
+        ...DEFAULT_BUSINESS_PROFILE,
+        ...profile,
+        pin: /^\d{4}$/.test(String(profile.pin || ''))
+          ? String(profile.pin)
+          : THEME_CONFIG.brand.demoPin,
+      },
+      activeWidgetIds,
+    };
+  } catch (error) {
+    console.error('No se pudo recuperar el perfil de demostración guardado.', error);
+    return {
+      businessProfile: DEFAULT_BUSINESS_PROFILE,
+      activeWidgetIds: DEFAULT_ACTIVE_WIDGET_IDS,
+    };
+  }
+}
+
+export default function PinLoginScreen({ onSuccess, onBack }) {
+  const [savedDemoProfile] = useState(readDemoProfile);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [revealedDigitIndex, setRevealedDigitIndex] = useState(null);
   const revealTimeoutRef = useRef(null);
   const { copy, colors, brand } = THEME_CONFIG;
+  const { businessProfile, activeWidgetIds } = savedDemoProfile;
 
   useEffect(() => () => clearTimeout(revealTimeoutRef.current), []);
 
@@ -31,9 +88,9 @@ export default function PinLoginScreen({ expectedPin, businessName, onSuccess, o
     // TODO: CONECTAR BACKEND NODE.JS - POST /api/auth/verify-pin
     // Body esperado: { pin: string, businessId?: string }
     // Response esperada: { valid: boolean, token?: string, businessProfile?: object }
-    if (candidatePin === brand.demoPin || (expectedPin && candidatePin === expectedPin)) {
+    if (candidatePin === brand.demoPin || candidatePin === businessProfile.pin) {
       setError('');
-      onSuccess();
+      onSuccess({ businessProfile, activeWidgetIds });
       return;
     }
     setError(copy.pinLogin.errorMessage);
@@ -95,6 +152,13 @@ export default function PinLoginScreen({ expectedPin, businessName, onSuccess, o
       <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 py-6">
         <div className="w-full max-w-md animate-gentle-pop">
           <div className="mb-6 text-center">
+            {businessProfile.logoDataUrl && (
+              <img
+                src={businessProfile.logoDataUrl}
+                alt={`Logotipo de ${businessProfile.businessName}`}
+                className="mx-auto mb-4 h-16 w-16 rounded-full object-cover"
+              />
+            )}
             <p className="mb-3 font-ui text-[11px] font-bold tracking-[0.24em] text-[#094909]">
               QUÉ BUENO VERTE
             </p>
@@ -105,11 +169,12 @@ export default function PinLoginScreen({ expectedPin, businessName, onSuccess, o
               </em>
             </h1>
             <p className="font-ui text-sm text-[#6A5B53] mt-1.5">{copy.pinLogin.subtitle}</p>
-            {businessName && businessName !== brand.defaultBusinessName && (
+            {businessProfile.businessName &&
+              businessProfile.businessName !== brand.defaultBusinessName && (
               <p className="mt-2 font-ui text-sm font-semibold text-[#1B3687]">
-                {businessName}
+                {businessProfile.businessName}
               </p>
-            )}
+              )}
           </div>
 
           {/* 4 casillas de PIN */}

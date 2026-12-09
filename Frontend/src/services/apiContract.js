@@ -185,6 +185,77 @@ export function buildMockAIRecommendation(businessInfo) {
   return adaptAIWidgetsResponse(rawBackendPayload);
 }
 
+export function pesosToCents(pesos) {
+  return Math.round(Number(pesos || 0) * 100);
+}
+
+export function centsToPesos(cents) {
+  return (cents || 0) / 100;
+}
+
+/**
+ * Crea el cuerpo de POST /workspaces/:workspaceId/sales para ventas de catálogo.
+ * Los precios y totales se calculan exclusivamente en el backend.
+ */
+export function formatCreateSaleRequest(items = []) {
+  return {
+    items: items.map((item) => ({
+      productId: item.productId || item.id,
+      qty: Number(item.qty ?? item.quantity),
+    })),
+  };
+}
+
+/**
+ * Extensión necesaria para permitir cobros de monto libre sin artículos.
+ * El backend debe aceptar amountCents y concept solo cuando items está vacío.
+ */
+export function formatCreateCustomSaleRequest({ amountMxn, concept }) {
+  return {
+    items: [],
+    amountCents: pesosToCents(amountMxn),
+    concept,
+  };
+}
+
+/**
+ * Normaliza las respuestas de creación/consulta de cobros de una venta.
+ */
+export function parseCodiChargeResponse(rawResponse) {
+  const payload = rawResponse || {};
+  const sale = payload.sale || payload;
+  const charge = payload.charge || null;
+  const latest =
+    payload.latest ||
+    payload.latestAttempt ||
+    payload.latestCharge ||
+    sale.latest ||
+    sale.latestAttempt ||
+    sale.latestCharge ||
+    null;
+  const cents = charge?.amountCents ?? latest?.amountCents ?? sale?.totalCents;
+  const saleId = sale.id || payload.saleId || null;
+
+  return {
+    saleId,
+    saleStatus: sale.status || payload.saleStatus || null,
+    attemptId: charge?.attemptId || latest?.attemptId || null,
+    attemptStatus: charge?.status || latest?.status || null,
+    amountMxn: centsToPesos(cents),
+    qrString: charge?.qrString ?? latest?.qrString ?? null,
+    expiresAt: charge?.expiresAt ?? latest?.expiresAt ?? null,
+    message: charge?.message ?? null,
+    confirmedAt:
+      charge?.confirmedAt ?? latest?.confirmedAt ?? sale.paidAt ?? null,
+    referenceId:
+      charge?.referenceId ||
+      latest?.referenceId ||
+      sale.referenceId ||
+      sale.reference_id ||
+      saleId,
+  };
+}
+
 /**
  * // [EDITABLE - CONTRATO BACKEND]: Modificar aquí si cambia la estructura JSON de Node.js.
  *

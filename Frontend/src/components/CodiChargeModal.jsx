@@ -15,9 +15,18 @@
  */
 
 import { Clock, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { THEME_CONFIG } from '../config/themeConfig';
-import { formatCodiChargeRequest, parseWebhookStatus } from '../services/apiContract';
+import {
+  formatCodiChargeRequest,
+  parseWebhookStatus,
+} from '../services/apiContract';
+import {
+  pollCodiChargeStatus,
+  refreshCodiCharge,
+  USE_MOCK,
+} from '../services/codiService';
 
 /**
  * Genera una matriz visual determinística de QR 21x21 basada en la referencia
@@ -63,6 +72,20 @@ function buildDeterministicQrMatrix(seedText) {
   return matrix;
 }
 
+function getChargeUiStatus(charge) {
+  if (charge.saleStatus === 'paid') return 'paid';
+  if (charge.saleStatus === 'expired' || charge.saleStatus === 'cancelled') {
+    return charge.saleStatus;
+  }
+  if (charge.saleStatus === 'needs_review' || charge.attemptStatus === 'uncertain') {
+    return 'uncertain';
+  }
+  if (charge.attemptStatus === 'failed' || charge.attemptStatus === 'creating') {
+    return charge.attemptStatus;
+  }
+  return 'pending';
+}
+
 export default function CodiChargeModal({
   isOpen,
   orderData,
@@ -70,29 +93,109 @@ export default function CodiChargeModal({
   onPaymentConfirmed,
 }) {
   const [status, setStatus] = useState('pending');
+  const [chargeSnapshot, setChargeSnapshot] = useState(null);
+  const [pollError, setPollError] = useState('');
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [successAnimation, setSuccessAnimation] = useState(null);
   const [animationLoadError, setAnimationLoadError] = useState(false);
   const confirmedTxIdsRef = useRef(new Set());
   const { copy, colors } = THEME_CONFIG;
-  const isConfirmed = status === 'confirmed';
+  const isConfirmed = status === 'confirmed' || status === 'paid';
+  const isUncertain = !USE_MOCK && status === 'uncertain';
 
   useEffect(() => {
-    if (isOpen && orderData?.transactionId) {
-      setStatus(confirmedTxIdsRef.current.has(orderData.transactionId) ? 'confirmed' : 'pending');
+    if (!isOpen || !orderData) return;
+    setChargeSnapshot(null);
+    setPollError('');
+    if (USE_MOCK) {
+      setStatus(
+        confirmedTxIdsRef.current.has(orderData.transactionId) ? 'confirmed' : 'pending'
+      );
+    } else {
+      setStatus(getChargeUiStatus(orderData));
     }
-  }, [isOpen, orderData?.transactionId]);
+  }, [isOpen, orderData?.saleId, orderData?.transactionId]);
 
-  // TODO: CONECTAR BACKEND NODE.JS - POST /api/codi/create-charge
-  // Se formatea el cuerpo de petición con el adaptador centralizado.
-  const chargePayload = useMemo(() => {
-    if (!orderData) return null;
+  const demoChargePayload = useMemo(() => {
+    if (!USE_MOCK || !orderData) return null;
     return formatCodiChargeRequest(orderData);
   }, [orderData]);
 
+  const currentCharge = chargeSnapshot || orderData;
+  const referenceId = USE_MOCK
+    ? demoChargePayload?.reference_id
+    : currentCharge?.referenceId || currentCharge?.saleId;
+  const amountMxn = USE_MOCK
+    ? demoChargePayload?.amount_mxn || 0
+    : currentCharge?.amountMxn || 0;
+  const concept = USE_MOCK
+    ? demoChargePayload?.concept || ''
+    : currentCharge?.concept || orderData?.customConcept || '';
+  const itemCount = (orderData?.items || []).reduce(
+    (total, item) => total + (Number(item.quantity) || 0),
+    0
+  );
+  const chargeSummary = `Cobro ${orderData?.businessName || 'tu negocio'}${
+    itemCount > 0
+      ? ` (${itemCount} ${itemCount === 1 ? 'artículo' : 'artículos'})`
+      : ''
+  }`;
+
   const qrMatrix = useMemo(() => {
-    const seed = `${chargePayload?.reference_id || 'CODI'}-${chargePayload?.amount_mxn || 0}`;
+    const seed = `${referenceId || 'CODI'}-${amountMxn}`;
     return buildDeterministicQrMatrix(seed);
-  }, [chargePayload]);
+  }, [referenceId, amountMxn]);
+
+  const applyBackendChargeUpdate = useCallback((updatedCharge) => {
+    setChargeSnapshot(updatedCharge);
+    setPollError('');
+
+    if (updatedCharge.saleStatus === 'paid') {
+      setStatus('paid');
+      const paymentId = updatedCharge.saleId || updatedCharge.attemptId;
+      if (!paymentId || confirmedTxIdsRef.current.has(paymentId)) return;
+      confirmedTxIdsRef.current.add(paymentId);
+      onPaymentConfirmed({
+        saleId: updatedCharge.saleId,
+        chargeId: updatedCharge.attemptId,
+        transactionId: updatedCharge.referenceId || updatedCharge.saleId,
+        amount: updatedCharge.amountMxn ?? orderData?.amountMxn ?? 0,
+        concept: orderData?.concept || orderData?.customConcept || '',
+        items: orderData?.items || [],
+        confirmedAt: updatedCharge.confirmedAt,
+      });
+      return;
+    }
+
+    setStatus(getChargeUiStatus(updatedCharge));
+  }, [onPaymentConfirmed, orderData?.amountMxn, orderData?.concept, orderData?.customConcept, orderData?.items]);
+
+  useEffect(() => {
+    if (
+      !isOpen ||
+      USE_MOCK ||
+      !orderData?.workspaceId ||
+      !orderData?.saleId
+    ) {
+      return undefined;
+    }
+
+    applyBackendChargeUpdate(orderData);
+    return pollCodiChargeStatus({
+      workspaceId: orderData.workspaceId,
+      saleId: orderData.saleId,
+      onUpdate: applyBackendChargeUpdate,
+      onError: (error) => {
+        console.error('No se pudo consultar el estado del cobro CoDi.', error);
+        setPollError(error.message || 'No se pudo consultar el estado del cobro.');
+      },
+    });
+  }, [
+    applyBackendChargeUpdate,
+    isOpen,
+    orderData?.saleId,
+    orderData?.workspaceId,
+  ]);
 
   useEffect(() => {
     if (!isOpen || !isConfirmed) {
@@ -127,28 +230,37 @@ export default function CodiChargeModal({
     };
   }, [isConfirmed, isOpen]);
 
-  if (!isOpen || !orderData || !chargePayload) return null;
+  const handleRefreshCharge = async () => {
+    if (!orderData?.workspaceId || !orderData?.saleId || isRefreshing) return;
+    setIsRefreshing(true);
+    setPollError('');
+    try {
+      const refreshedCharge = await refreshCodiCharge(
+        orderData.workspaceId,
+        orderData.saleId
+      );
+      applyBackendChargeUpdate(refreshedCharge);
+    } catch (error) {
+      console.error('No se pudo actualizar el estado incierto del cobro.', error);
+      setPollError(error.message || 'No se pudo actualizar el cobro.');
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
-  const formattedAmount = chargePayload.amount_mxn.toLocaleString('es-MX', {
+  if (!isOpen || !orderData || (!USE_MOCK && !currentCharge)) return null;
+
+  const formattedAmount = amountMxn.toLocaleString('es-MX', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  const itemCount = chargePayload.line_items.reduce(
-    (total, item) => total + (Number(item.qty) || 0),
-    0
-  );
-  const chargeSummary = `Cobro ${chargePayload.merchant_label}${
-    itemCount > 0
-      ? ` (${itemCount} ${itemCount === 1 ? 'artículo' : 'artículos'})`
-      : ''
-  }`;
   const PaymentAnimation = successAnimation?.Component;
 
   const handleSimulateWebhook = () => {
-    const txId = chargePayload.reference_id;
+    const txId = referenceId;
 
     // Protección idempotente estricta: evita descuentos o sumas dobles para la misma transacción
-    if (confirmedTxIdsRef.current.has(txId) || isConfirmed) {
+    if (!USE_MOCK || confirmedTxIdsRef.current.has(txId) || isConfirmed) {
       return;
     }
 
@@ -157,7 +269,7 @@ export default function CodiChargeModal({
     const simulatedRawWebhook = {
       event: 'codi.payment.confirmed',
       reference_id: txId,
-      paid_amount: chargePayload.amount_mxn,
+      paid_amount: amountMxn,
       confirmed_at: new Date().toISOString(),
     };
 
@@ -169,7 +281,7 @@ export default function CodiChargeModal({
       onPaymentConfirmed({
         transactionId: parsedStatus.transactionId,
         amount: parsedStatus.paidAmount,
-        concept: chargePayload.concept,
+        concept,
         items: orderData.items || [],
         confirmedAt: parsedStatus.confirmedAt,
       });
@@ -215,7 +327,7 @@ export default function CodiChargeModal({
             {chargeSummary}
           </p>
           <p className="mt-1 font-ui text-xs font-medium text-[#8A786D]">
-            Folio {chargePayload.reference_id}
+            Folio {referenceId}
           </p>
         </section>
 
@@ -255,6 +367,16 @@ export default function CodiChargeModal({
                 El cobro se agregó a tus ventas del día.
               </p>
             </div>
+          ) : !USE_MOCK && currentCharge?.qrString ? (
+            <div className="rounded-3xl border border-[#E5D0B4] bg-[#FFFDF9] p-3 shadow-[0_6px_0_rgba(168,36,28,0.12)]">
+              <QRCodeSVG
+                value={currentCharge.qrString}
+                size={176}
+                level="M"
+                marginSize={2}
+                aria-label={`Código QR CoDi por ${formattedAmount} pesos`}
+              />
+            </div>
           ) : (
             <div className="rounded-3xl border border-[#E5D0B4] bg-[#FFFDF9] p-3 shadow-[0_6px_0_rgba(168,36,28,0.12)]">
               <svg
@@ -291,22 +413,58 @@ export default function CodiChargeModal({
                 aria-live="polite"
               >
                 <Clock className="h-4 w-4" aria-hidden="true" />
-                {copy.codiModal.pendingStatus}
+                {isUncertain
+                  ? 'Confirmación incierta · revisa el estado'
+                  : status === 'creating'
+                    ? 'Preparando el cobro'
+                    : status === 'expired'
+                      ? 'Cobro expirado'
+                      : status === 'cancelled'
+                        ? 'Cobro cancelado'
+                        : status === 'failed'
+                          ? 'No se pudo completar el cobro'
+                          : copy.codiModal.pendingStatus}
               </div>
             </div>
+          )}
+          {pollError && (
+            <p role="alert" className="mt-2 max-w-sm text-center font-ui text-xs text-[#A8241C]">
+              {pollError}
+            </p>
           )}
         </section>
 
         <footer className="mt-3 flex flex-col items-center gap-2 pb-0.5 text-center">
           {!isConfirmed ? (
-            <button
-              type="button"
-              onClick={handleSimulateWebhook}
-              className="min-h-11 w-full max-w-sm rounded-full bg-[#1B3687] px-5 py-2.5 font-ui text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#152b6b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] active:scale-[0.98] sm:text-sm"
-              style={{ backgroundColor: colors.primary }}
-            >
-              {copy.codiModal.simulateWebhookCta}
-            </button>
+            USE_MOCK ? (
+              <button
+                type="button"
+                onClick={handleSimulateWebhook}
+                className="min-h-11 w-full max-w-sm rounded-full bg-[#1B3687] px-5 py-2.5 font-ui text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#152b6b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] active:scale-[0.98] sm:text-sm"
+                style={{ backgroundColor: colors.primary }}
+              >
+                {copy.codiModal.simulateWebhookCta}
+              </button>
+            ) : isUncertain ? (
+              <button
+                type="button"
+                onClick={handleRefreshCharge}
+                disabled={isRefreshing}
+                className="min-h-11 w-full max-w-sm rounded-full px-5 py-2.5 font-ui text-xs font-bold text-white shadow-sm transition-colors hover:brightness-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] active:scale-[0.98] sm:text-sm"
+                style={{ backgroundColor: colors.primary }}
+              >
+                {isRefreshing ? 'Revisando...' : 'Revisar estado del cobro'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-11 w-full max-w-sm rounded-full px-5 py-2.5 font-ui text-xs font-bold text-white shadow-sm transition-colors hover:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] active:scale-[0.98] sm:text-sm"
+                style={{ backgroundColor: colors.primary }}
+              >
+                Cerrar
+              </button>
+            )
           ) : (
             <button
               type="button"

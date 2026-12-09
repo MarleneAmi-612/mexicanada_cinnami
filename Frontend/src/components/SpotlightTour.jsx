@@ -1,140 +1,260 @@
 /**
  * ============================================================================
- * COMPONENTE: SpotlightTour (Mini-Tutorial Interactivo tipo Videojuego)
+ * COMPONENTE: SpotlightTour (Guía interactiva del mostrador)
  * ============================================================================
- * Qué hace:
- * Al entrar por primera vez al Tablero Modular, oscurece y desenfoca el fondo
- * (backdrop-blur) resaltando paso a paso los 3 puntos clave del mostrador:
- *   1) Dónde agregar productos a la cuenta.
- *   2) Dónde generar el cobro CoDi.
- *   3) Dónde ver los ingresos confirmados.
- * Incluye una tarjeta flotante editorial con botón "Entendido" para avanzar.
- *
- * Qué es personalizable:
- * Los textos y pasos están definidos en THEME_CONFIG.copy.spotlightTour.
+ * Resalta los puntos clave del mostrador y muestra una explicación contextual.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { THEME_CONFIG } from '../config/themeConfig';
+
+const VIEWPORT_GAP = 16;
+const TARGET_PADDING = 8;
+
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), Math.max(min, max));
+}
+
+function getVerticalPosition(targetRect, cardHeight, viewportHeight, preferBelow) {
+  const belowTop = targetRect.bottom + VIEWPORT_GAP;
+  const aboveTop = targetRect.top - cardHeight - VIEWPORT_GAP;
+  const belowFits = belowTop + cardHeight <= viewportHeight - VIEWPORT_GAP;
+  const aboveFits = aboveTop >= VIEWPORT_GAP;
+
+  if (preferBelow && belowFits) return belowTop;
+  if (!preferBelow && aboveFits) return aboveTop;
+  if (belowFits) return belowTop;
+  if (aboveFits) return aboveTop;
+
+  return clamp(
+    preferBelow ? belowTop : aboveTop,
+    VIEWPORT_GAP,
+    viewportHeight - cardHeight - VIEWPORT_GAP
+  );
+}
 
 export default function SpotlightTour({ isOpen, onFinish }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState(null);
+  const [cardPosition, setCardPosition] = useState(null);
+  const cardRef = useRef(null);
   const { copy, colors } = THEME_CONFIG;
   const steps = copy.spotlightTour;
   const currentStep = steps[stepIndex];
 
   useEffect(() => {
-    if (!isOpen) {
+    if (!isOpen || !currentStep) {
       setStepIndex(0);
-      return;
+      setTargetRect(null);
+      setCardPosition(null);
+      return undefined;
     }
 
+    let target = document.querySelector(`[data-tour="${currentStep.targetAttr}"]`);
+    let updateFrame = null;
+
     const updateTargetRect = () => {
-      if (!currentStep) return;
-      const el = document.querySelector(`[data-tour="${currentStep.targetAttr}"]`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        const rect = el.getBoundingClientRect();
-        setTargetRect({
-          top: rect.top - 6,
-          left: rect.left - 6,
-          width: rect.width + 12,
-          height: rect.height + 12,
-        });
-      } else {
-        setTargetRect(null);
-      }
+      if (updateFrame !== null) return;
+      updateFrame = window.requestAnimationFrame(() => {
+        updateFrame = null;
+        if (!target?.isConnected) {
+          target = document.querySelector(`[data-tour="${currentStep.targetAttr}"]`);
+        }
+        if (!target) {
+          setTargetRect(null);
+          return;
+        }
+
+        const rect = target.getBoundingClientRect();
+        const nextRect = {
+          top: Math.max(0, rect.top - TARGET_PADDING),
+          left: Math.max(0, rect.left - TARGET_PADDING),
+          right: Math.min(window.innerWidth, rect.right + TARGET_PADDING),
+          bottom: Math.min(window.innerHeight, rect.bottom + TARGET_PADDING),
+        };
+        nextRect.width = nextRect.right - nextRect.left;
+        nextRect.height = nextRect.bottom - nextRect.top;
+
+        setTargetRect((previousRect) =>
+          previousRect &&
+          previousRect.top === nextRect.top &&
+          previousRect.left === nextRect.left &&
+          previousRect.width === nextRect.width &&
+          previousRect.height === nextRect.height
+            ? previousRect
+            : nextRect
+        );
+      });
     };
 
-    const timer = setTimeout(updateTargetRect, 140);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    updateTargetRect();
+    const initialMeasureTimer = window.setTimeout(updateTargetRect, 120);
     window.addEventListener('resize', updateTargetRect);
     window.addEventListener('scroll', updateTargetRect, true);
 
     return () => {
-      clearTimeout(timer);
+      clearTimeout(initialMeasureTimer);
+      if (updateFrame !== null) window.cancelAnimationFrame(updateFrame);
       window.removeEventListener('resize', updateTargetRect);
       window.removeEventListener('scroll', updateTargetRect, true);
     };
-  }, [isOpen, stepIndex, currentStep]);
+  }, [currentStep, isOpen, stepIndex]);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !targetRect || !cardRef.current) return;
+
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const cardBounds = cardRef.current.getBoundingClientRect();
+    const cardWidth = cardBounds.width;
+    const cardHeight = cardBounds.height;
+    const isMobileOrTablet = viewportWidth < 1024;
+    let top;
+    let left;
+
+    if (isMobileOrTablet) {
+      const targetIsInUpperHalf =
+        targetRect.top + targetRect.height / 2 < viewportHeight / 2;
+      top = getVerticalPosition(
+        targetRect,
+        cardHeight,
+        viewportHeight,
+        targetIsInUpperHalf
+      );
+      left = VIEWPORT_GAP;
+    } else {
+      const occupiesMostOfScreen = targetRect.width >= viewportWidth * 0.62;
+      const targetIsOnLeft = targetRect.left + targetRect.width / 2 < viewportWidth / 2;
+      const rightLeft = targetRect.right + VIEWPORT_GAP;
+      const leftLeft = targetRect.left - cardWidth - VIEWPORT_GAP;
+      const rightFits = rightLeft + cardWidth <= viewportWidth - VIEWPORT_GAP;
+      const leftFits = leftLeft >= VIEWPORT_GAP;
+
+      if (!occupiesMostOfScreen && targetIsOnLeft && rightFits) {
+        left = rightLeft;
+      } else if (!occupiesMostOfScreen && !targetIsOnLeft && leftFits) {
+        left = leftLeft;
+      } else if (!occupiesMostOfScreen && rightFits) {
+        left = rightLeft;
+      } else if (!occupiesMostOfScreen && leftFits) {
+        left = leftLeft;
+      } else {
+        const targetIsInUpperHalf =
+          targetRect.top + targetRect.height / 2 < viewportHeight / 2;
+        top = getVerticalPosition(
+          targetRect,
+          cardHeight,
+          viewportHeight,
+          targetIsInUpperHalf
+        );
+        left = clamp(
+          (viewportWidth - cardWidth) / 2,
+          VIEWPORT_GAP,
+          viewportWidth - cardWidth - VIEWPORT_GAP
+        );
+      }
+
+      if (left !== undefined) {
+        top = clamp(
+          targetRect.top + targetRect.height / 2 - cardHeight / 2,
+          VIEWPORT_GAP,
+          viewportHeight - cardHeight - VIEWPORT_GAP
+        );
+      }
+    }
+
+    const nextPosition = { top, left };
+    setCardPosition((previousPosition) =>
+      previousPosition?.top === nextPosition.top &&
+      previousPosition?.left === nextPosition.left
+        ? previousPosition
+        : nextPosition
+    );
+  }, [isOpen, targetRect]);
 
   if (!isOpen || !currentStep) return null;
 
   const handleNext = () => {
     if (stepIndex < steps.length - 1) {
-      setStepIndex((prev) => prev + 1);
+      setCardPosition(null);
+      setStepIndex((previousIndex) => previousIndex + 1);
     } else {
       onFinish();
     }
   };
 
-  // Calculamos si la tarjeta flotante debe ubicarse arriba o abajo del foco
-  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 760;
-  const placeCardAbove = targetRect && targetRect.top > viewportHeight * 0.52;
+  const frameStyle = targetRect
+    ? {
+        top: `${targetRect.top}px`,
+        left: `${targetRect.left}px`,
+        width: `${targetRect.width}px`,
+        height: `${targetRect.height}px`,
+      }
+    : undefined;
+  const cardStyle = cardPosition
+    ? {
+        top: `${cardPosition.top}px`,
+        left: `${cardPosition.left}px`,
+        transform: 'none',
+      }
+    : {
+        top: '50%',
+        left: '50%',
+        transform: 'translate(-50%, -50%)',
+      };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Guía rápida del mostrador"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="pointer-events-none fixed inset-0 z-[80]"
     >
-      {/* Fondo oscurecido y desenfocado */}
-      <div
-        className="fixed inset-0 bg-[#2C221E]/65 backdrop-blur-xs transition-opacity"
-        onClick={handleNext}
-      />
-
-      {/* Marco iluminado sobre el elemento objetivo */}
       {targetRect && (
         <div
           aria-hidden="true"
-          className="fixed z-50 rounded-2xl pointer-events-none transition-all duration-300"
+          className="pointer-events-none fixed z-[81] rounded-2xl border-2 border-[#FAF2E6]"
           style={{
-            top: `${Math.max(8, targetRect.top)}px`,
-            left: `${Math.max(8, targetRect.left)}px`,
-            width: `${Math.min(targetRect.width, window.innerWidth - 16)}px`,
-            height: `${targetRect.height}px`,
-            boxShadow: '0 0 0 9999px rgba(44, 34, 30, 0.42), 0 0 0 3px #ffeed7',
+            ...frameStyle,
+            boxShadow: '0 0 0 9999px rgba(44, 34, 30, 0.68)',
           }}
         />
       )}
 
-      {/* Tarjeta flotante de instrucción */}
-      <div
-        className={`fixed left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-sm bg-[#fffdf9] border-2 border-[#163a96] rounded-3xl p-5 sm:p-6 shadow-2xl animate-gentle-pop ${
-          placeCardAbove ? 'top-6 sm:top-10' : 'bottom-6 sm:bottom-10'
-        }`}
+      <section
+        ref={cardRef}
+        className="pointer-events-auto fixed z-[82] max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] max-w-sm overflow-y-auto rounded-3xl border-2 border-[#1B3687] bg-[#FFFDF9] p-5 shadow-2xl sm:p-6 lg:w-96"
+        style={cardStyle}
       >
-        <div className="flex items-center justify-between mb-2">
-          <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#163a96]">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#1B3687]">
             {currentStep.stepLabel}
           </span>
           <button
             type="button"
             onClick={onFinish}
-            className="font-ui text-xs text-[#6A5B53] hover:text-[#2C221E] underline underline-offset-2 cursor-pointer py-1 px-2"
+            className="cursor-pointer px-2 py-1 font-ui text-xs text-[#6A5B53] underline underline-offset-2 hover:text-[#2C221E]"
           >
             Omitir guía
           </button>
         </div>
 
-        <h2 className="font-editorial text-xl sm:text-2xl font-semibold text-[#2C221E] mb-2">
+        <h2 className="mb-2 font-editorial text-xl font-semibold text-[#2C221E] sm:text-2xl">
           {currentStep.title}
         </h2>
 
-        <p className="font-ui text-sm text-[#6A5B53] leading-relaxed mb-5">
+        <p className="mb-5 font-ui text-sm leading-relaxed text-[#6A5B53]">
           {currentStep.description}
         </p>
 
         <div className="flex items-center justify-between gap-3">
-          {/* Indicadores discretos de progreso */}
           <div className="flex items-center gap-1.5" aria-hidden="true">
-            {steps.map((s, idx) => (
+            {steps.map((step, index) => (
               <span
-                key={s.id}
+                key={step.id}
                 className={`h-2 rounded-full transition-all ${
-                  idx === stepIndex ? 'w-6 bg-[#163a96]' : 'w-2 bg-[#E5D0B4]'
+                  index === stepIndex ? 'w-6 bg-[#1B3687]' : 'w-2 bg-[#E5D0B4]'
                 }`}
               />
             ))}
@@ -143,13 +263,13 @@ export default function SpotlightTour({ isOpen, onFinish }) {
           <button
             type="button"
             onClick={handleNext}
-            className="min-h-[46px] px-6 py-2.5 rounded-xl text-white font-ui text-base font-bold transition-transform active:scale-[0.97] cursor-pointer"
+            className="min-h-[46px] cursor-pointer rounded-xl px-6 py-2.5 font-ui text-base font-bold text-white transition-transform active:scale-[0.97]"
             style={{ backgroundColor: colors.primary }}
           >
             {currentStep.cta}
           </button>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

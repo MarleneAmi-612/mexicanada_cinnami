@@ -170,11 +170,11 @@ export function ModuleSettingsView({ activeWidgetIds, onToggleWidget }) {
                 />
                 <span
                   aria-hidden="true"
-                  className="absolute inset-0 rounded-full bg-[#8A786D]/45 transition-colors peer-checked:bg-[#1E6B38] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1B3687]"
+                  className="absolute inset-0 rounded-full bg-[#8A786D]/45 transition-colors peer-checked:bg-[#1B3687] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1B3687]"
                 />
                 <span
                   aria-hidden="true"
-                  className="absolute left-1 top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-all duration-300 peer-checked:translate-x-6 peer-active:w-7"
+                  className="absolute left-1 top-1 h-6 w-6 rounded-full bg-[#A8241C] shadow-sm transition-all duration-300 peer-checked:translate-x-6 peer-active:w-7"
                 />
               </label>
             </div>
@@ -305,6 +305,12 @@ export function BusinessProfileView({ businessProfile, onSaveProfile }) {
   const [logoError, setLogoError] = useState('');
   const logoInputRef = useRef(null);
   const pinRevealTimeoutRef = useRef(null);
+  const hasChanges =
+    (draft.businessName || '') !== (businessProfile.businessName || '') ||
+    (draft.ownerName || '') !== (businessProfile.ownerName || '') ||
+    (draft.logoDataUrl || '') !== (businessProfile.logoDataUrl || '') ||
+    newPin.length > 0 ||
+    pinConfirmation.length > 0;
 
   useEffect(() => {
     setDraft(businessProfile);
@@ -570,7 +576,8 @@ export function BusinessProfileView({ businessProfile, onSaveProfile }) {
         {error && <p role="alert" className="font-ui text-sm text-[#A8241C]">{error}</p>}
         <button
           type="submit"
-          className="min-h-12 rounded-xl bg-[#1B3687] px-6 font-ui text-sm font-bold text-white transition-colors hover:bg-[#152b6b]"
+          disabled={!hasChanges}
+          className="mx-auto block min-h-12 w-full max-w-xs rounded-xl bg-[#1B3687] px-6 font-ui text-sm font-bold text-white transition-colors hover:bg-[#152b6b] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-[#1B3687]"
         >
           Guardar cambios
         </button>

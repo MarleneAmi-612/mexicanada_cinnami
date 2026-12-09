@@ -17,7 +17,9 @@ function GlobalModal({ modal, onClose }) {
       >
         <div
           className={`mb-4 flex h-12 w-12 items-center justify-center rounded-full ${
-            isConfirmation ? 'bg-[#A8241C]/10 text-[#A8241C]' : 'bg-[#1E6B38]/10 text-[#1E6B38]'
+            isConfirmation
+              ? 'bg-[#A8241C]/10 text-[#A8241C]'
+              : 'mx-auto bg-[#1E6B38]/10 text-[#1E6B38] sm:mx-0'
           }`}
         >
           {isConfirmation ? (

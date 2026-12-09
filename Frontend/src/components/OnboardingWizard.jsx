@@ -30,17 +30,14 @@ export default function OnboardingWizard({
   onCancelSingleEdit,
   onComplete,
 }) {
+  const isEditingExistingStep = Boolean(editingStepRequest);
   const [step, setStep] = useState(editingStepRequest || 1);
   const [editingSingleStep, setEditingSingleStep] = useState(editingStepRequest ?? null);
   const [businessName, setBusinessName] = useState(
-    !editingStepRequest && initialData?.businessName === THEME_CONFIG.brand.defaultBusinessName
-      ? ''
-      : initialData?.businessName || ''
+    isEditingExistingStep ? initialData?.businessName || '' : ''
   );
   const [ownerName, setOwnerName] = useState(
-    !editingStepRequest && initialData?.ownerName === THEME_CONFIG.brand.defaultOwnerName
-      ? ''
-      : initialData?.ownerName || ''
+    isEditingExistingStep ? initialData?.ownerName || '' : ''
   );
   const [pinDigits, setPinDigits] = useState(() => {
     if (!editingStepRequest) return ['', '', '', ''];
@@ -50,13 +47,16 @@ export default function OnboardingWizard({
     return Array.from({ length: 4 }, (_, index) => savedPin[index] || '');
   });
   const [revealedPinIndex, setRevealedPinIndex] = useState(null);
-  const [promptText, setPromptText] = useState(initialData?.prompt || '');
+  const [promptText, setPromptText] = useState(
+    isEditingExistingStep ? initialData?.prompt || '' : ''
+  );
   const [isListening, setIsListening] = useState(false);
   const [hasUsedMic, setHasUsedMic] = useState(false);
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [isAdvancing, setIsAdvancing] = useState(false);
   const [isRightPanelScrolling, setIsRightPanelScrolling] = useState(false);
+  const [welcomeAnimation, setWelcomeAnimation] = useState(null);
 
   const businessNameInputRef = useRef(null);
   const ownerNameInputRef = useRef(null);
@@ -100,6 +100,36 @@ export default function OnboardingWizard({
   }, []);
 
   useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      !window.matchMedia('(min-width: 1024px)').matches
+    ) {
+      return undefined;
+    }
+
+    let isCurrent = true;
+    Promise.all([
+      import('lottie-react'),
+      import('../assets/onboarding-welcome.json'),
+    ])
+      .then(([lottieModule, animationModule]) => {
+        if (isCurrent) {
+          setWelcomeAnimation({
+            Component: lottieModule.LottieSvg,
+            data: animationModule.default,
+          });
+        }
+      })
+      .catch((error) => {
+        console.error('No se pudo cargar la animación del onboarding.', error);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (typeof window === 'undefined' || window.matchMedia('(pointer: coarse)').matches) {
       return;
     }
@@ -134,6 +164,8 @@ export default function OnboardingWizard({
   };
 
   const fullPin = pinDigits.join('');
+  const isPinComplete = pinDigits.every(Boolean);
+  const isPinDigitEntryDisabled = isAdvancing || isPinComplete;
   const revealPinDigit = (index) => {
     setRevealedPinIndex(index);
     if (pinRevealTimeoutRef.current) {
@@ -395,6 +427,16 @@ export default function OnboardingWizard({
       <main className="flex min-h-0 w-full flex-1 items-stretch">
         <div className="mx-auto grid w-full max-w-7xl grid-cols-1 lg:h-full lg:min-h-0 lg:grid-cols-[0.9fr_1.1fr]">
           <section className="hidden flex-col items-center justify-center border-b border-[#E5D0B4]/70 px-6 py-5 text-center sm:px-10 lg:flex lg:border-b-0 lg:border-r lg:px-12 lg:py-8">
+            <div aria-hidden="true" className="mb-1 flex h-40 w-40 items-center justify-center sm:h-44 sm:w-44">
+              {welcomeAnimation && (
+                <welcomeAnimation.Component
+                  src={welcomeAnimation.data}
+                  autoplay
+                  loop
+                  className="h-full w-full"
+                />
+              )}
+            </div>
             <p className="mb-3 font-ui text-[10px] font-bold tracking-[0.24em] text-[#094909] sm:text-xs">
               POCO A POCO, A TU MANERA
             </p>
@@ -638,9 +680,9 @@ export default function OnboardingWizard({
                             <button
                               key={k}
                               type="button"
-                              disabled={isAdvancing}
+                              disabled={isPinDigitEntryDisabled}
                               onClick={() => handleKeypadDigit(k)}
-                              className="min-h-[44px] rounded-xl border border-[#E5D0B4] bg-[#fffaf4] font-ui text-lg font-bold tabular-nums text-[#163a96] hover:border-[#163a96] active:scale-[0.97] cursor-pointer"
+                              className="min-h-[44px] rounded-xl border border-[#E5D0B4] bg-[#fffaf4] font-ui text-lg font-bold tabular-nums text-[#163a96] hover:border-[#163a96] active:scale-[0.97] cursor-pointer disabled:cursor-not-allowed disabled:border-[#E5D0B4] disabled:bg-[#E5D0B4]/60 disabled:text-[#8A786D] disabled:opacity-100 disabled:hover:border-[#E5D0B4]"
                             >
                               {k}
                             </button>

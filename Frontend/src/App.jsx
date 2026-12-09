@@ -20,6 +20,7 @@
 import { useState } from 'react';
 import CodiChargeModal from './components/CodiChargeModal';
 import DashboardScreen from './components/DashboardScreen';
+import { GlobalModalProvider } from './components/GlobalModalProvider';
 import OnboardingWizard from './components/OnboardingWizard';
 import PinLoginScreen from './components/PinLoginScreen';
 import PreDashboardLayout from './components/PreDashboardLayout';
@@ -36,23 +37,74 @@ const DEFAULT_ALL_WIDGETS = [
   UI_WIDGET_IDS.DAILY_METRICS,
 ];
 
+const DEMO_PROFILE_STORAGE_KEY = 'mexicanada_demo_profile';
+const DEFAULT_BUSINESS_PROFILE = {
+  businessName: THEME_CONFIG.brand.defaultBusinessName,
+  ownerName: THEME_CONFIG.brand.defaultOwnerName,
+  pin: THEME_CONFIG.brand.demoPin,
+  prompt: '',
+  logoDataUrl: '',
+};
+
+function readDemoProfile() {
+  try {
+    const storedProfile = window.localStorage.getItem(DEMO_PROFILE_STORAGE_KEY);
+    if (!storedProfile) {
+      return {
+        businessProfile: DEFAULT_BUSINESS_PROFILE,
+        activeWidgetIds: DEFAULT_ALL_WIDGETS,
+      };
+    }
+
+    const parsedProfile = JSON.parse(storedProfile);
+    const profile = parsedProfile?.businessProfile;
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile)) {
+      throw new Error('El perfil de demostración guardado no es válido.');
+    }
+
+    const knownWidgetIds = new Set(Object.values(UI_WIDGET_IDS));
+    const savedWidgetIds = Array.isArray(parsedProfile.activeWidgetIds)
+      ? [...new Set(parsedProfile.activeWidgetIds.filter((id) => knownWidgetIds.has(id)))]
+      : DEFAULT_ALL_WIDGETS;
+
+    return {
+      businessProfile: {
+        ...DEFAULT_BUSINESS_PROFILE,
+        ...profile,
+        pin: /^\d{4}$/.test(String(profile.pin || ''))
+          ? String(profile.pin)
+          : THEME_CONFIG.brand.demoPin,
+      },
+      activeWidgetIds: savedWidgetIds,
+    };
+  } catch (error) {
+    console.error('No se pudo recuperar el perfil de demostración guardado.', error);
+    return {
+      businessProfile: DEFAULT_BUSINESS_PROFILE,
+      activeWidgetIds: DEFAULT_ALL_WIDGETS,
+    };
+  }
+}
+
 export default function App() {
   const [screen, setScreen] = useState('welcome');
   const [editingStepRequest, setEditingStepRequest] = useState(null);
-
-  const [businessProfile, setBusinessProfile] = useState({
-    businessName: THEME_CONFIG.brand.defaultBusinessName,
-    ownerName: THEME_CONFIG.brand.defaultOwnerName,
-    pin: THEME_CONFIG.brand.demoPin,
-    prompt: '',
-  });
-
-  const [activeWidgetIds, setActiveWidgetIds] = useState(DEFAULT_ALL_WIDGETS);
+  const [initialDemoProfile] = useState(readDemoProfile);
+  const [persistenceError, setPersistenceError] = useState('');
+  const [businessProfile, setBusinessProfile] = useState(
+    () => initialDemoProfile.businessProfile
+  );
+  const [activeWidgetIds, setActiveWidgetIds] = useState(
+    () => initialDemoProfile.activeWidgetIds
+  );
   const [products, setProducts] = useState(THEME_CONFIG.initialData.products);
   const [cart, setCart] = useState({});
   const [todayRevenue, setTodayRevenue] = useState(THEME_CONFIG.initialData.todayRevenue);
-  const [transactions, setTransactions] = useState(
-    THEME_CONFIG.initialData.initialTransactions
+  const [transactions, setTransactions] = useState(() =>
+    THEME_CONFIG.initialData.initialTransactions.map((transaction) => ({
+      ...transaction,
+      createdAt: new Date().toISOString(),
+    }))
   );
 
   // Control del Mini-Tutorial Spotlight en primera entrada al Dashboard
@@ -62,8 +114,32 @@ export default function App() {
   // Estado del cobro CoDi en vivo
   const [activeCharge, setActiveCharge] = useState(null);
 
+  const persistDemoProfile = (profile, widgetIds) => {
+    try {
+      window.localStorage.setItem(
+        DEMO_PROFILE_STORAGE_KEY,
+        JSON.stringify({ businessProfile: profile, activeWidgetIds: widgetIds })
+      );
+      setPersistenceError('');
+      return true;
+    } catch (error) {
+      console.error('No se pudo guardar el perfil de demostración.', error);
+      setPersistenceError('No se pudieron guardar los cambios en este dispositivo.');
+      return false;
+    }
+  };
+
+  const handleUpdateBusinessProfile = (updates) => {
+    const nextProfile = { ...businessProfile, ...updates };
+    const saved = persistDemoProfile(nextProfile, activeWidgetIds);
+    setBusinessProfile(nextProfile);
+    return saved;
+  };
+
   const handleOnboardingComplete = (collectedData) => {
-    setBusinessProfile(collectedData);
+    const nextProfile = { ...businessProfile, ...collectedData };
+    persistDemoProfile(nextProfile, activeWidgetIds);
+    setBusinessProfile(nextProfile);
     setEditingStepRequest(null);
     setScreen('proposal');
   };
@@ -79,11 +155,21 @@ export default function App() {
   };
 
   const handleApproveWidgets = (selectedUiIds) => {
+    persistDemoProfile(businessProfile, selectedUiIds);
     setActiveWidgetIds(selectedUiIds);
     setScreen('dashboard');
     if (!hasSeenTour) {
       setIsTourOpen(true);
     }
+  };
+
+  const handleToggleWidget = (widgetId) => {
+    const nextWidgetIds = activeWidgetIds.includes(widgetId)
+      ? activeWidgetIds.filter((id) => id !== widgetId)
+      : [...activeWidgetIds, widgetId];
+    const saved = persistDemoProfile(businessProfile, nextWidgetIds);
+    setActiveWidgetIds(nextWidgetIds);
+    return saved;
   };
 
   const handlePinLoginSuccess = () => {
@@ -188,6 +274,7 @@ export default function App() {
         concept: concept || 'Cobro CoDi confirmado',
         amount,
         time: formattedTime,
+        createdAt: now.toISOString(),
         status: 'confirmed',
       },
       ...prev,
@@ -195,7 +282,24 @@ export default function App() {
   };
 
   return (
-    <>
+    <GlobalModalProvider>
+      <>
+      {persistenceError && (
+        <div
+          role="alert"
+          className="fixed left-1/2 top-4 z-[100] flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-center justify-between gap-4 rounded-xl border border-[#A8241C]/20 bg-[#FFFDF9] px-4 py-3 font-ui text-sm font-semibold text-[#A8241C] shadow-lg"
+        >
+          <span>{persistenceError}</span>
+          <button
+            type="button"
+            aria-label="Cerrar aviso"
+            onClick={() => setPersistenceError('')}
+            className="rounded-lg px-2 py-1 text-lg leading-none hover:bg-[#A8241C]/10"
+          >
+            ×
+          </button>
+        </div>
+      )}
       {screen !== 'dashboard' && (
         <PreDashboardLayout
           lockDesktopHeight={screen === 'onboarding'}
@@ -211,6 +315,7 @@ export default function App() {
           {screen === 'pin-login' && (
             <PinLoginScreen
               expectedPin={businessProfile.pin}
+              businessName={businessProfile.businessName}
               onSuccess={handlePinLoginSuccess}
               onBack={() => setScreen('welcome')}
             />
@@ -251,10 +356,12 @@ export default function App() {
             onAdjustStock={handleAdjustStock}
             onAddProduct={handleAddProduct}
             onOpenCodiCharge={handleOpenCodiCharge}
+            onToggleWidget={handleToggleWidget}
+            onUpdateBusinessProfile={handleUpdateBusinessProfile}
             onReplayTour={() => setIsTourOpen(true)}
             onLogout={() => {
               setCart({});
-              setScreen('welcome');
+              setScreen('pin-login');
             }}
           />
 
@@ -268,6 +375,7 @@ export default function App() {
           />
         </>
       )}
-    </>
+      </>
+    </GlobalModalProvider>
   );
 }

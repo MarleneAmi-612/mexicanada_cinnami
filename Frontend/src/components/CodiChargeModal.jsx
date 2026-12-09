@@ -14,7 +14,7 @@
  * Textos en THEME_CONFIG.copy.codiModal y formato del contrato en apiContract.js.
  */
 
-import { CheckCircle2, Clock, X } from 'lucide-react';
+import { Clock, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { THEME_CONFIG } from '../config/themeConfig';
 import { formatCodiChargeRequest, parseWebhookStatus } from '../services/apiContract';
@@ -70,8 +70,11 @@ export default function CodiChargeModal({
   onPaymentConfirmed,
 }) {
   const [status, setStatus] = useState('pending');
+  const [successAnimation, setSuccessAnimation] = useState(null);
+  const [animationLoadError, setAnimationLoadError] = useState(false);
   const confirmedTxIdsRef = useRef(new Set());
   const { copy, colors } = THEME_CONFIG;
+  const isConfirmed = status === 'confirmed';
 
   useEffect(() => {
     if (isOpen && orderData?.transactionId) {
@@ -91,9 +94,55 @@ export default function CodiChargeModal({
     return buildDeterministicQrMatrix(seed);
   }, [chargePayload]);
 
+  useEffect(() => {
+    if (!isOpen || !isConfirmed) {
+      setSuccessAnimation(null);
+      setAnimationLoadError(false);
+      return undefined;
+    }
+
+    let isCurrent = true;
+    setSuccessAnimation(null);
+    setAnimationLoadError(false);
+
+    Promise.all([
+      import('lottie-react'),
+      import('../assets/codi-payment-success.json'),
+    ])
+      .then(([lottieModule, animationModule]) => {
+        if (isCurrent) {
+          setSuccessAnimation({
+            Component: lottieModule.LottieSvg,
+            data: animationModule.default,
+          });
+        }
+      })
+      .catch((error) => {
+        console.error('No se pudo cargar la animación de pago recibido.', error);
+        if (isCurrent) setAnimationLoadError(true);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [isConfirmed, isOpen]);
+
   if (!isOpen || !orderData || !chargePayload) return null;
 
-  const isConfirmed = status === 'confirmed';
+  const formattedAmount = chargePayload.amount_mxn.toLocaleString('es-MX', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const itemCount = chargePayload.line_items.reduce(
+    (total, item) => total + (Number(item.qty) || 0),
+    0
+  );
+  const chargeSummary = `Cobro ${chargePayload.merchant_label}${
+    itemCount > 0
+      ? ` (${itemCount} ${itemCount === 1 ? 'artículo' : 'artículos'})`
+      : ''
+  }`;
+  const PaymentAnimation = successAnimation?.Component;
 
   const handleSimulateWebhook = () => {
     const txId = chargePayload.reference_id;
@@ -131,86 +180,91 @@ export default function CodiChargeModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Cobro CoDi en vivo"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      aria-labelledby="codi-charge-title"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#2C221E]/55 p-3 text-[#2C221E] backdrop-blur-sm sm:p-5"
     >
       <div
-        className="fixed inset-0 bg-[#2C221E]/60 backdrop-blur-xs"
+        aria-hidden="true"
+        className="fixed inset-0"
         onClick={isConfirmed ? onClose : undefined}
       />
-
-      <div className="relative z-10 w-full max-w-md bg-[#fff8ee] border-t-2 sm:border-2 border-[#E5D0B4] rounded-t-3xl sm:rounded-3xl p-6 sm:p-7 shadow-2xl animate-gentle-pop max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-editorial text-2xl font-semibold text-[#2C221E]">
-            {copy.codiModal.titleLead}{' '}
-            <em className="italic" style={{ color: colors.secondary }}>
-              {copy.codiModal.titleAccent}
-            </em>
-          </h2>
-
+      <main className="relative z-10 my-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[500px] flex-col overflow-y-auto rounded-3xl border border-[#E5D0B4] bg-[#FAF2E6] px-5 pb-4 pt-4 shadow-[0_24px_80px_rgba(20,15,12,0.35)] sm:max-h-[min(760px,calc(100dvh-2.5rem))] sm:px-7 sm:pb-5 sm:pt-5">
+        <header className="flex justify-end">
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar ventana de cobro"
-            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#6A5B53] hover:bg-[#ffeed7] cursor-pointer"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#2C221E]/15 bg-[#FFFDF9]/70 text-[#2C221E] transition-colors hover:bg-[#FFFDF9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687]"
           >
-            <X className="w-5 h-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
-        </div>
+        </header>
 
-        {/* Monto exacto a cobrar */}
-        <div className="bg-[#fffdf9] border border-[#E5D0B4] rounded-2xl p-4 text-center mb-5">
-          <p className="font-ui text-xs text-[#6A5B53]">Total a pagar · Folio {chargePayload.reference_id}</p>
-          <p className="font-ui text-4xl font-bold tabular-nums text-[#2C221E] mt-1">
-            ${chargePayload.amount_mxn.toLocaleString('es-MX', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}{' '}
-            <span className="text-lg font-normal text-[#6A5B53]">MXN</span>
+        <section className="text-center">
+          <h1
+            id="codi-charge-title"
+            className="font-editorial text-3xl font-bold leading-[1.02] tracking-tight text-[#2C221E] sm:text-4xl"
+          >
+            {isConfirmed ? (
+              <>Pago <em className="text-[#1E6B38]">recibido</em></>
+            ) : (
+              <>Escanea para <em className="text-[#A8241C]">pagar</em></>
+            )}
+          </h1>
+          <p className="mt-1 font-ui text-sm font-semibold text-[#6A5B53]">
+            {chargeSummary}
           </p>
-          <p className="font-ui text-xs text-[#6A5B53] mt-1 truncate">{chargePayload.concept}</p>
-        </div>
+          <p className="mt-1 font-ui text-xs font-medium text-[#8A786D]">
+            Folio {chargePayload.reference_id}
+          </p>
+        </section>
 
-        {/* Indicador de estado en vivo */}
-        <div className="flex items-center justify-center mb-5">
+        <section className="mt-3 text-center">
+          <p className="font-ui text-[10px] font-semibold uppercase tracking-[0.18em] text-[#6A5B53]">
+            {isConfirmed ? 'Total pagado' : 'Total a pagar'}
+          </p>
+          <p className="mt-0.5 font-editorial text-3xl font-bold leading-none tabular-nums text-[#2C221E] sm:text-4xl">
+            ${formattedAmount}{' '}
+            <span className="font-ui text-sm font-medium text-[#6A5B53] sm:text-base">MXN</span>
+          </p>
+        </section>
+
+        <section className="mt-3 flex flex-col items-center" aria-label="Código de pago">
           {isConfirmed ? (
-            <div
-              className="animate-codi-confirm inline-flex items-center gap-2.5 px-5 py-2.5 rounded-2xl text-white font-ui text-base font-bold shadow-sm"
-              style={{ backgroundColor: colors.positive }}
-            >
-              <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-              <span>{copy.codiModal.confirmedStatus}</span>
+            <div className="flex flex-col items-center text-center">
+              {PaymentAnimation ? (
+                <div role="img" aria-label="Animación de pago recibido">
+                  <PaymentAnimation
+                    src={successAnimation.data}
+                    autoplay
+                    loop={false}
+                    className="h-36 w-36 sm:h-40 sm:w-40"
+                  />
+                </div>
+              ) : animationLoadError ? (
+                <p role="alert" className="py-8 font-ui text-xs text-[#A8241C]">
+                  No se pudo cargar la animación de pago.
+                </p>
+              ) : (
+                <p role="status" aria-live="polite" className="py-8 font-ui text-xs text-[#6A5B53]">
+                  Cargando animación de pago...
+                </p>
+              )}
+             
+              <p className="mt-1 font-ui text-xs leading-relaxed text-[#6A5B53]" role="status" aria-live="polite">
+                El cobro se agregó a tus ventas del día.
+              </p>
             </div>
           ) : (
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#163a96]/10 text-[#163a96] font-ui text-sm font-bold">
-              <Clock className="w-4 h-4" aria-hidden="true" />
-              <span>{copy.codiModal.pendingStatus}</span>
-            </div>
-          )}
-        </div>
-
-        {/* Código QR o Confirmación visual */}
-        <div className="flex flex-col items-center justify-center mb-6">
-          {isConfirmed ? (
-            <div className="w-52 h-52 rounded-3xl bg-[#094909]/10 border-2 border-[#094909] flex flex-col items-center justify-center p-5 text-center animate-codi-confirm">
-              <CheckCircle2 className="w-16 h-16 text-[#094909] mb-3" strokeWidth={2.2} />
-              <p className="font-editorial text-xl font-semibold text-[#094909]">
-                ¡Dinero recibido!
-              </p>
-              <p className="font-ui text-xs text-[#2C221E] mt-1">
-                Se sumó al corte del día y se actualizó tu inventario.
-              </p>
-            </div>
-          ) : (
-            <div className="p-4 rounded-3xl bg-white border-2 border-[#E5D0B4] shadow-xs">
+            <div className="rounded-3xl border border-[#E5D0B4] bg-[#FFFDF9] p-3 shadow-[0_6px_0_rgba(168,36,28,0.12)]">
               <svg
                 viewBox="0 0 21 21"
-                className="w-44 h-44 sm:w-48 sm:h-48"
+                className="h-44 w-44 sm:h-48 sm:w-48"
                 shapeRendering="crispEdges"
                 role="img"
-                aria-label={`Código QR CoDi por ${chargePayload.amount_mxn} pesos`}
+                aria-label={`Código QR CoDi por ${formattedAmount} pesos`}
               >
-                <rect width="21" height="21" fill="#ffffff" />
+                <rect width="21" height="21" fill="#FFFDF9" />
                 {qrMatrix.map((row, rIdx) =>
                   row.map((isDark, cIdx) =>
                     isDark ? (
@@ -220,7 +274,7 @@ export default function CodiChargeModal({
                         y={rIdx}
                         width="1"
                         height="1"
-                        fill="#2C221E"
+                        fill="#1B3687"
                       />
                     ) : null
                   )
@@ -230,33 +284,45 @@ export default function CodiChargeModal({
           )}
 
           {!isConfirmed && (
-            <p className="font-ui text-xs text-[#6A5B53] text-center mt-3 max-w-xs leading-relaxed">
-              {copy.codiModal.instruction}
-            </p>
+            <div className="mt-2 flex min-h-8 items-center justify-center">
+              <div
+                className="inline-flex items-center gap-2 rounded-full bg-[#1B3687]/10 px-3 py-1.5 font-ui text-xs font-bold text-[#1B3687]"
+                role="status"
+                aria-live="polite"
+              >
+                <Clock className="h-4 w-4" aria-hidden="true" />
+                {copy.codiModal.pendingStatus}
+              </div>
+            </div>
           )}
-        </div>
+        </section>
 
-        {/* Botón de prueba de Webhook o botón para cerrar tras confirmar */}
-        {!isConfirmed ? (
-          <button
-            type="button"
-            onClick={handleSimulateWebhook}
-            className="w-full min-h-[52px] px-5 py-3 rounded-2xl text-white font-ui text-base font-bold transition-transform active:scale-[0.98] cursor-pointer shadow-sm"
-            style={{ backgroundColor: colors.positive }}
-          >
-            {copy.codiModal.simulateWebhookCta}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full min-h-[52px] px-5 py-3 rounded-2xl text-white font-ui text-lg font-bold transition-transform active:scale-[0.98] cursor-pointer shadow-sm"
-            style={{ backgroundColor: colors.primary }}
-          >
-            {copy.codiModal.doneCta}
-          </button>
-        )}
-      </div>
+        <footer className="mt-3 flex flex-col items-center gap-2 pb-0.5 text-center">
+          {!isConfirmed ? (
+            <button
+              type="button"
+              onClick={handleSimulateWebhook}
+              className="min-h-11 w-full max-w-sm rounded-full bg-[#1B3687] px-5 py-2.5 font-ui text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#152b6b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] active:scale-[0.98] sm:text-sm"
+              style={{ backgroundColor: colors.primary }}
+            >
+              {copy.codiModal.simulateWebhookCta}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-11 w-full max-w-sm rounded-full px-5 py-2.5 font-ui text-xs font-bold text-white shadow-sm transition-colors hover:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] active:scale-[0.98] sm:text-sm"
+              style={{ backgroundColor: colors.primary }}
+            >
+              {copy.codiModal.doneCta}
+            </button>
+          )}
+          <p className="font-ui text-[9px] font-semibold uppercase tracking-[0.16em] text-[#8A786D]">
+            CoDi · Pagos directos{' '}
+            <span className="font-extrabold text-[#2C221E]">SIN COMISIÓN</span>
+          </p>
+        </footer>
+      </main>
     </div>
   );
 }

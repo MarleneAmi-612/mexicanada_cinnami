@@ -4,7 +4,7 @@
  * ============================================================================
  * Qué hace:
  * Renderiza el mostrador operativo del negocio con:
- *  - Encabezado limpio con BrandLogo horizontal, nombre del negocio y saludo.
+ *  - Encabezado editorial abierto con identidad del negocio e ingresos del día.
  *  - Tarjeta destacada de ingresos cobrados hoy ($1,450.00 MXN inicial) +
  *    estado "CoDi activo sin comisión".
  *  - Dos columnas independientes que muestran ÚNICAMENTE los widgets aprobados
@@ -20,6 +20,7 @@
 import {
   CheckCircle2,
   HelpCircle,
+  LayoutGrid,
   LogOut,
   Minus,
   Package,
@@ -28,6 +29,7 @@ import {
   ShoppingBag,
   Trash2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
   DndContext,
@@ -49,7 +51,13 @@ import { CSS } from '@dnd-kit/utilities';
 import { useEffect, useRef, useState } from 'react';
 import { THEME_CONFIG } from '../config/themeConfig';
 import { ORDERED_BACKEND_KEYS, UI_WIDGET_IDS, WIDGET_KEYS_MAP } from '../services/apiContract';
-import BrandLogo from './BrandLogo';
+import {
+  BusinessProfileView,
+  DashboardSidebar,
+  ModuleSettingsView,
+  SalesHistoryView,
+} from './DashboardNavigation';
+import { useGlobalModal } from './GlobalModalProvider';
 
 const WIDGET_COLUMNS_STORAGE_KEY = 'mexicanada-demo-widget-columns';
 
@@ -191,6 +199,8 @@ export default function DashboardScreen({
   onAdjustStock,
   onAddProduct,
   onOpenCodiCharge,
+  onToggleWidget,
+  onUpdateBusinessProfile,
   onReplayTour,
   onLogout,
 }) {
@@ -208,10 +218,13 @@ export default function DashboardScreen({
     readWidgetColumns(activeWidgetIds)
   );
   const [activeWidget, setActiveWidget] = useState(null);
+  const [activeView, setActiveView] = useState('counter');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const dragStartColumnsRef = useRef(null);
   const dragOriginColumnRef = useRef(null);
 
   const { copy, colors } = THEME_CONFIG;
+  const { confirm } = useGlobalModal();
 
   const isWidgetActive = (uiId) => activeWidgetIds.includes(uiId);
 
@@ -416,6 +429,35 @@ export default function DashboardScreen({
     setCustomChargeConcept('');
   };
 
+  const handleNavigate = (view) => {
+    setActiveView(view);
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      setIsSidebarOpen(false);
+    }
+  };
+
+  const handleRequestLogout = async () => {
+    const confirmed = await confirm({
+      title: '¿Seguro que deseas salir de tu mostrador?',
+      message: 'Tus datos y tu PIN quedan guardados en este dispositivo para volver a entrar.',
+      confirmLabel: 'Cerrar sesión',
+      cancelLabel: 'Cancelar',
+      tone: 'danger',
+    });
+    if (confirmed) onLogout();
+  };
+
+  const handleRequestClearCart = async () => {
+    const confirmed = await confirm({
+      title: '¿Quieres vaciar la cuenta?',
+      message: 'Se quitarán todos los productos agregados a esta cuenta.',
+      confirmLabel: 'Vaciar cuenta',
+      cancelLabel: 'Conservar cuenta',
+      tone: 'danger',
+    });
+    if (confirmed) onClearCart();
+  };
+
   // Métricas derivadas para el widget de resumen
   const confirmedCount = transactions.length;
   const averageTicket = confirmedCount > 0 ? todayRevenue / confirmedCount : todayRevenue;
@@ -597,7 +639,7 @@ export default function DashboardScreen({
                 type="button"
                 onPointerDown={(event) => event.stopPropagation()}
                 onTouchStart={(event) => event.stopPropagation()}
-                onClick={onClearCart}
+                onClick={handleRequestClearCart}
                 className="inline-flex min-h-[40px] items-center gap-1 rounded-xl px-3 font-ui text-xs font-bold text-[#a6160b] hover:bg-[#a6160b]/10"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -818,168 +860,222 @@ export default function DashboardScreen({
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-[#2C221E] pb-28">
-      {/* Encabezado limpio (Top Bar) */}
-      <header className="sticky top-0 z-30 bg-canvas-translucent backdrop-blur-md border-b border-[#E5D0B4]">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <BrandLogo variant="horizontal" className="!w-32 sm:!w-36 !h-8" />
+    <div className="flex min-h-screen bg-[#FAF2E6] text-[#2C221E]">
+      <button
+        type="button"
+        aria-label={isSidebarOpen ? 'Cerrar menú' : 'Abrir menú'}
+        aria-expanded={isSidebarOpen}
+        onClick={() => setIsSidebarOpen((open) => !open)}
+        className="fixed left-2 top-2 z-[60] inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#FAF2E6]/95 text-[#1B3687] shadow-sm transition-colors hover:bg-[#1B3687]/10"
+      >
+        {isSidebarOpen ? (
+          <X className="h-5 w-5" aria-hidden="true" />
+        ) : (
+          <LayoutGrid className="h-5 w-5" aria-hidden="true" />
+        )}
+      </button>
+      <DashboardSidebar
+        isOpen={isSidebarOpen}
+        activeView={activeView}
+        onNavigate={handleNavigate}
+        onClose={() => setIsSidebarOpen(false)}
+      />
 
-          <div className="flex items-center gap-2 shrink-0">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 border-b border-[#2C221E]/10 bg-[#FAF2E6]/95 backdrop-blur-md">
+          <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-end gap-2 pl-14 pr-4 sm:gap-3 sm:pl-16 sm:pr-6">
             <button
               type="button"
-              onClick={onReplayTour}
+              onClick={() => {
+                setActiveView('counter');
+                onReplayTour();
+              }}
               aria-label="Ver guía rápida"
-              className="min-h-[44px] px-3 rounded-xl font-ui text-xs sm:text-sm font-bold text-[#163a96] hover:bg-[#fff8ee] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 font-ui text-xs font-bold text-[#1B3687] transition-colors hover:bg-[#1B3687]/10 sm:text-sm"
             >
-              <HelpCircle className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Guía</span>
+              <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              <span>Guía</span>
             </button>
-
             <button
               type="button"
-              onClick={onLogout}
-              className="min-h-[44px] px-3 rounded-xl font-ui text-xs sm:text-sm font-bold text-[#6A5B53] hover:text-[#a6160b] hover:bg-[#fff8ee] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              onClick={handleRequestLogout}
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 font-ui text-xs font-bold text-[#A8241C] transition-colors hover:bg-[#A8241C]/10 sm:text-sm"
             >
-              <LogOut className="w-4 h-4" aria-hidden="true" />
+              <LogOut className="h-4 w-4" aria-hidden="true" />
               <span>Salir</span>
             </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 space-y-4 lg:space-y-6">
-        {/* Cabecera del negocio + Tarjeta destacada de ingresos hoy */}
-        <section
-          data-tour="tour-revenue"
-          className="bg-[#fff8ee] border border-[#E5D0B4] rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-        >
-          <div>
-            <p className="font-ui text-sm text-[#6A5B53]">
-              Hola, <strong className="text-[#2C221E]">{businessProfile.ownerName || 'Comerciante'}</strong>
-            </p>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#2C221E] mt-0.5 text-balance">
-              {businessProfile.businessName || THEME_CONFIG.brand.defaultBusinessName}
-            </h1>
-            <div className="flex items-center gap-2 mt-2 font-ui text-xs sm:text-sm font-bold text-[#094909]">
-              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{copy.dashboard.codiActiveLabel}</span>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-32 pt-5 sm:px-6 sm:pt-7">
+          {activeView === 'counter' && (
+            <>
+              <section
+                data-tour="tour-revenue"
+                className="mb-6 flex flex-col justify-between gap-5 border-b border-[#2C221E]/10 pb-6 sm:flex-row sm:items-center"
+              >
+                <div className="flex min-w-0 items-center gap-4">
+                  <div
+                    aria-hidden="true"
+                    className={`flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FFFDF9] font-editorial text-2xl font-bold text-[#1B3687] sm:h-24 sm:w-24 ${
+                      businessProfile.logoDataUrl
+                        ? 'border-2 border-[#1B3687]/20'
+                        : 'border-2 border-dashed border-[#1B3687]/40'
+                    }`}
+                  >
+                    {businessProfile.logoDataUrl ? (
+                      <img
+                        src={businessProfile.logoDataUrl}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      (businessProfile.businessName || 'M').trim().charAt(0).toUpperCase()
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-ui text-lg font-medium text-[#2C221E]/80 sm:text-xl">
+                      Hola, {businessProfile.ownerName || 'Comerciante'}
+                    </p>
+                    <h1 className="mt-0.5 truncate font-serif text-3xl font-bold text-[#2C221E] sm:text-4xl">
+                      {businessProfile.businessName || 'Mi negocio'}
+                    </h1>
+                    <p className="mt-1 inline-flex items-center gap-1.5 font-ui text-xs font-bold text-[#1E6B38] sm:text-sm">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>CoDi activo sin comisión</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="shrink-0 rounded-2xl border border-[#2C221E]/10 bg-[#FFFDF9] px-5 py-3 sm:text-right">
+                  <p className="font-ui text-xs text-[#6A5B53]">{copy.dashboard.todayRevenueLabel}</p>
+                  <p className="mt-0.5 font-ui text-3xl font-bold tabular-nums text-[#2C221E]">
+                    ${formatMxn(todayRevenue)}{' '}
+                    <span className="text-sm font-normal text-[#6A5B53]">MXN</span>
+                  </p>
+                </div>
+              </section>
+
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCorners}
+                onDragStart={handleWidgetDragStart}
+                onDragOver={handleWidgetDragOver}
+                onDragEnd={handleWidgetDragEnd}
+                onDragCancel={handleWidgetDragCancel}
+              >
+                <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-x-6 gap-y-0 lg:grid-cols-2 lg:gap-6">
+                  <SortableWidgetColumn
+                    columnId="leftColumn"
+                    widgetIds={widgetColumns.leftColumn}
+                    mobileGapAfter={
+                      widgetColumns.leftColumn.length > 0 && widgetColumns.rightColumn.length > 0
+                    }
+                  >
+                    {widgetColumns.leftColumn.map((widgetId) => {
+                      const content = renderWidgetCard(widgetId);
+                      return content ? (
+                        <SortableWidgetCard key={widgetId} widgetId={widgetId}>
+                          {content}
+                        </SortableWidgetCard>
+                      ) : null;
+                    })}
+                  </SortableWidgetColumn>
+
+                  <SortableWidgetColumn
+                    columnId="rightColumn"
+                    widgetIds={widgetColumns.rightColumn}
+                  >
+                    {widgetColumns.rightColumn.map((widgetId) => {
+                      const content = renderWidgetCard(widgetId);
+                      return content ? (
+                        <SortableWidgetCard key={widgetId} widgetId={widgetId}>
+                          {content}
+                        </SortableWidgetCard>
+                      ) : null;
+                    })}
+                  </SortableWidgetColumn>
+                </section>
+
+                <DragOverlay
+                  dropAnimation={{
+                    duration: 220,
+                    easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
+                  }}
+                >
+                  {activeWidget ? (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none touch-none scale-[1.02] rounded-3xl border-2 border-[#1B3687] bg-[#FFFDF9] shadow-2xl cursor-grabbing"
+                      style={{ width: activeWidget.width }}
+                    >
+                      {renderWidgetCard(activeWidget.id)}
+                    </div>
+                  ) : null}
+                </DragOverlay>
+              </DndContext>
+            </>
+          )}
+
+          {activeView === 'modules' && (
+            <ModuleSettingsView
+              activeWidgetIds={activeWidgetIds}
+              onToggleWidget={onToggleWidget}
+            />
+          )}
+
+          {activeView === 'sales' && <SalesHistoryView transactions={transactions} />}
+
+          {activeView === 'business' && (
+            <BusinessProfileView
+              businessProfile={businessProfile}
+              onSaveProfile={onUpdateBusinessProfile}
+            />
+          )}
+        </main>
+
+        {activeView === 'counter' && (
+          <div
+            data-tour="tour-checkout"
+            className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#2C221E]/10 bg-[#FFFDF9]/95 px-4 py-3 backdrop-blur-md"
+          >
+            <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+              <div className="min-w-0">
+                {cartItemCount > 0 ? (
+                  <>
+                    <p className="font-ui text-xs tabular-nums text-[#6A5B53]">
+                      Pedido actual · {cartItemCount} {cartItemCount === 1 ? 'artículo' : 'artículos'}
+                    </p>
+                    <p className="font-ui text-xl font-bold tabular-nums text-[#2C221E]">
+                      ${formatMxn(cartTotal)} MXN
+                    </p>
+                  </>
+                ) : (
+                  <p className="truncate font-ui text-xs text-[#6A5B53] sm:text-sm">
+                    {copy.dashboard.emptyCartText}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={cartTotal <= 0}
+                onClick={() =>
+                  onOpenCodiCharge({
+                    totalAmount: cartTotal,
+                    items: cartItemsList,
+                  })
+                }
+                className="min-h-12 shrink-0 rounded-2xl px-5 py-2.5 font-ui text-base font-bold text-white shadow-sm transition-transform active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 sm:px-7 sm:text-lg"
+                style={{ backgroundColor: colors.primary }}
+              >
+                {copy.dashboard.checkoutCtaPrefix} ${formatMxn(cartTotal)}{' '}
+                {copy.dashboard.checkoutCtaSuffix}
+              </button>
             </div>
           </div>
-
-          <div className="bg-[#fffdf9] border border-[#E5D0B4] rounded-2xl px-5 py-4 sm:text-right shrink-0">
-            <p className="font-ui text-xs text-[#6A5B53]">{copy.dashboard.todayRevenueLabel}</p>
-            <p className="font-ui text-3xl sm:text-4xl font-bold tabular-nums text-[#2C221E] mt-0.5">
-              ${formatMxn(todayRevenue)} <span className="text-sm font-normal text-[#6A5B53]">MXN</span>
-            </p>
-          </div>
-        </section>
-
-        {/* Dos columnas independientes para acomodar tarjetas de distinta altura */}
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCorners}
-          onDragStart={handleWidgetDragStart}
-          onDragOver={handleWidgetDragOver}
-          onDragEnd={handleWidgetDragEnd}
-          onDragCancel={handleWidgetDragCancel}
-        >
-          <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-x-6 gap-y-0 lg:grid-cols-2 lg:gap-6">
-            <SortableWidgetColumn
-              columnId="leftColumn"
-              widgetIds={widgetColumns.leftColumn}
-              mobileGapAfter={
-                widgetColumns.leftColumn.length > 0 && widgetColumns.rightColumn.length > 0
-              }
-            >
-              {widgetColumns.leftColumn.map((widgetId) => {
-                const content = renderWidgetCard(widgetId);
-                return content ? (
-                  <SortableWidgetCard
-                    key={widgetId}
-                    widgetId={widgetId}
-                  >
-                    {content}
-                  </SortableWidgetCard>
-                ) : null;
-              })}
-            </SortableWidgetColumn>
-
-            <SortableWidgetColumn
-              columnId="rightColumn"
-              widgetIds={widgetColumns.rightColumn}
-            >
-              {widgetColumns.rightColumn.map((widgetId) => {
-                const content = renderWidgetCard(widgetId);
-                return content ? (
-                  <SortableWidgetCard
-                    key={widgetId}
-                    widgetId={widgetId}
-                  >
-                    {content}
-                  </SortableWidgetCard>
-                ) : null;
-              })}
-            </SortableWidgetColumn>
-          </section>
-
-          <DragOverlay
-            dropAnimation={{
-              duration: 220,
-              easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
-            }}
-          >
-            {activeWidget ? (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none touch-none scale-[1.02] rounded-3xl border-2 border-[#1B3687] bg-[#FFFDF9] shadow-2xl cursor-grabbing"
-                style={{ width: activeWidget.width }}
-              >
-                {renderWidgetCard(activeWidget.id)}
-              </div>
-            ) : null}
-          </DragOverlay>
-        </DndContext>
-      </main>
-
-      {/* Barra inferior flotante de cobro */}
-      <div
-        data-tour="tour-checkout"
-        className="fixed bottom-0 left-0 right-0 z-30 bg-[#fffdf9]/95 backdrop-blur-md border-t border-[#E5D0B4] px-4 py-3"
-      >
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            {cartItemCount > 0 ? (
-              <>
-                <p className="font-ui text-xs text-[#6A5B53] tabular-nums">
-                  Pedido actual · {cartItemCount} {cartItemCount === 1 ? 'artículo' : 'artículos'}
-                </p>
-                <p className="font-ui text-xl font-bold tabular-nums text-[#2C221E]">
-                  ${formatMxn(cartTotal)} MXN
-                </p>
-              </>
-            ) : (
-              <p className="font-ui text-xs sm:text-sm text-[#6A5B53] truncate">
-                {copy.dashboard.emptyCartText}
-              </p>
-            )}
-          </div>
-
-          <button
-            type="button"
-            disabled={cartTotal <= 0}
-            onClick={() =>
-              onOpenCodiCharge({
-                totalAmount: cartTotal,
-                items: cartItemsList,
-              })
-            }
-            className="min-h-[48px] px-5 sm:px-7 py-2.5 rounded-2xl text-white font-ui text-base sm:text-lg font-bold whitespace-nowrap shrink-0 transition-transform active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-sm"
-            style={{ backgroundColor: colors.primary }}
-          >
-            {copy.dashboard.checkoutCtaPrefix} ${formatMxn(cartTotal)} {copy.dashboard.checkoutCtaSuffix}
-          </button>
-        </div>
+        )}
       </div>
+
     </div>
   );
 }

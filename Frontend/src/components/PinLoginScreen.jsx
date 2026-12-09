@@ -18,7 +18,7 @@ import BrandLogo from './BrandLogo';
 
 const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
 
-export default function PinLoginScreen({ expectedPin, onSuccess, onBack }) {
+export default function PinLoginScreen({ expectedPin, businessName, onSuccess, onBack }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [revealedDigitIndex, setRevealedDigitIndex] = useState(null);
@@ -105,6 +105,11 @@ export default function PinLoginScreen({ expectedPin, onSuccess, onBack }) {
               </em>
             </h1>
             <p className="font-ui text-sm text-[#6A5B53] mt-1.5">{copy.pinLogin.subtitle}</p>
+            {businessName && businessName !== brand.defaultBusinessName && (
+              <p className="mt-2 font-ui text-sm font-semibold text-[#1B3687]">
+                {businessName}
+              </p>
+            )}
           </div>
 
           {/* 4 casillas de PIN */}

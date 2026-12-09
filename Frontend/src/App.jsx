@@ -38,6 +38,7 @@ const DEFAULT_ALL_WIDGETS = [
 
 export default function App() {
   const [screen, setScreen] = useState('welcome');
+  const [editingStepRequest, setEditingStepRequest] = useState(null);
 
   const [businessProfile, setBusinessProfile] = useState({
     businessName: THEME_CONFIG.brand.defaultBusinessName,
@@ -63,7 +64,18 @@ export default function App() {
 
   const handleOnboardingComplete = (collectedData) => {
     setBusinessProfile(collectedData);
+    setEditingStepRequest(null);
     setScreen('proposal');
+  };
+
+  const handleCancelSingleEdit = () => {
+    setEditingStepRequest(null);
+    setScreen('proposal');
+  };
+
+  const handleEditProfileField = (step) => {
+    setEditingStepRequest(step);
+    setScreen('onboarding');
   };
 
   const handleApproveWidgets = (selectedUiIds) => {
@@ -185,7 +197,10 @@ export default function App() {
   return (
     <>
       {screen !== 'dashboard' && (
-        <PreDashboardLayout lockDesktopHeight={screen === 'onboarding' || screen === 'proposal'}>
+        <PreDashboardLayout
+          lockDesktopHeight={screen === 'onboarding'}
+          immersive={screen === 'proposal'}
+        >
           {screen === 'welcome' && (
             <WelcomeScreen
               onCreateSpace={() => setScreen('onboarding')}
@@ -204,6 +219,8 @@ export default function App() {
           {screen === 'onboarding' && (
             <OnboardingWizard
               initialData={businessProfile}
+              editingStepRequest={editingStepRequest}
+              onCancelSingleEdit={handleCancelSingleEdit}
               onBackToWelcome={() => setScreen('welcome')}
               onComplete={handleOnboardingComplete}
             />
@@ -212,7 +229,7 @@ export default function App() {
           {screen === 'proposal' && (
             <WidgetProposalScreen
               businessProfile={businessProfile}
-              onBack={() => setScreen('onboarding')}
+              onEditField={handleEditProfileField}
               onApprove={handleApproveWidgets}
             />
           )}

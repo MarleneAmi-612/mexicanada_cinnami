@@ -1,315 +1,206 @@
-/**
- * ============================================================================
- * COMPONENTE: WidgetProposalScreen (Pantalla 3 — Propuesta Modular de la IA)
- * ============================================================================
- * Presenta los módulos recomendados en modo lectura y permite previsualizarlos
- * antes de abrir el espacio.
- */
-
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Package,
-  QrCode,
-  ShoppingBag,
-  TrendingUp,
-} from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useState } from 'react';
-import { THEME_CONFIG } from '../config/themeConfig';
+import { Check, Eye, EyeOff, Pencil } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildMockAIRecommendation } from '../services/apiContract';
-import BrandLogo from './BrandLogo';
 
-const ICON_COMPONENTS = {
-  Package,
-  ShoppingBag,
-  QrCode,
-  TrendingUp,
-};
-
-const addRecommendationFlags = (proposal) => ({
-  ...proposal,
-  widgets: proposal.widgets.map((widget) => ({
-    ...widget,
-    aiRecommended: widget.enabled,
-  })),
-});
-
-function WidgetPreviewCard({ widget, animated = false }) {
-  const WidgetIcon = ICON_COMPONENTS[widget.iconName] || ShoppingBag;
-  const cardClassName = `relative flex h-full min-h-[420px] flex-col justify-between overflow-hidden rounded-3xl bg-[#FFFDF9] transition-shadow duration-200 lg:min-h-0 ${
-    widget.enabled
-      ? 'shadow-[0_12px_32px_rgba(168,36,28,0.14)]'
-      : 'shadow-[0_12px_32px_rgba(73,68,65,0.12)]'
-  }`;
-
-  const content = (
-    <>
-      <div
-        className={`absolute inset-0 overflow-hidden ${widget.enabled ? '' : 'grayscale opacity-70'}`}
-        style={{
-          background: `radial-gradient(circle at 50% 42%, ${widget.accentColor}24, transparent 48%), linear-gradient(145deg, #FFFDF9, #FAF2E6)`,
-        }}
-      >
-        <div className="absolute left-1/2 top-1/2 h-[min(60vw,340px)] w-[min(60vw,340px)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#2C221E]/10" />
-        <div className="absolute left-1/2 top-1/2 h-[min(44vw,250px)] w-[min(44vw,250px)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#2C221E]/10" />
-        <div
-          className="absolute left-1/2 top-[43%] flex h-36 w-36 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#FFFDF9]/85 shadow-lg shadow-[#2C221E]/10 sm:h-44 sm:w-44"
-          style={{ color: widget.accentColor }}
-        >
-          <WidgetIcon className="h-20 w-20 sm:h-24 sm:w-24" strokeWidth={1.2} aria-hidden="true" />
-        </div>
-        <span className="absolute left-[18%] top-[28%] h-3 w-3 rounded-full bg-[#A8241C]/70" />
-        <span className="absolute right-[20%] top-[56%] h-2.5 w-2.5 rounded-full bg-[#1E6B38]/70" />
-        <span className="absolute bottom-[26%] left-[28%] h-2 w-2 rounded-full bg-[#1B3687]/70" />
-      </div>
-
-      <div className="relative z-10 flex justify-end p-4 sm:p-5">
-        <span
-          className={`max-w-[90%] rounded-full px-3 py-2 text-right font-ui text-[10px] font-semibold shadow-sm sm:text-xs ${
-            widget.enabled ? 'bg-[#1E6B38] text-white' : 'bg-[#FFFDF9]/95 text-[#6A5B53]'
-          }`}
-        >
-          {widget.enabled
-            ? 'Sugerido por IA · Incluido en tu espacio'
-            : 'No activado por ahora — Podrás activarlo después desde tu espacio'}
-        </span>
-      </div>
-
-      <div className="relative z-10 mt-auto bg-gradient-to-t from-[#2C221E] via-[#2C221E]/85 to-transparent px-5 pb-5 pt-20 text-white sm:px-8 sm:pb-7 sm:pt-28">
-        <p className="mb-2 font-ui text-[10px] font-bold uppercase tracking-[0.2em] text-white/75">
-          {widget.badgeText}
-        </p>
-        <h2 className="font-editorial text-2xl font-semibold leading-tight sm:text-3xl lg:text-4xl">
-          {widget.title}
-        </h2>
-        <p className="mt-2 max-w-2xl font-ui text-sm leading-relaxed text-white/90 sm:text-base">
-          {widget.aiReason || widget.subtitle}
-        </p>
-      </div>
-    </>
-  );
-
-  if (animated) {
-    return (
-      <motion.article
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -8 }}
-        transition={{ duration: 0.24, ease: 'easeOut' }}
-        className={cardClassName}
-      >
-        {content}
-      </motion.article>
-    );
-  }
-
-  return <article className={cardClassName}>{content}</article>;
-}
-
-function ProposalApprovalActions({ enabledCount, totalCount, onConfirm }) {
+function ReviewField({ label, children, className = '', onEdit }) {
   return (
-    <div className="mt-4 flex flex-col items-center gap-2 border-t border-[#2C221E]/10 pt-3 sm:flex-row sm:justify-between">
-      <p className="font-ui text-xs font-semibold text-[#6A5B53]" aria-live="polite">
-        {enabledCount} de {totalCount} módulos incluidos
-      </p>
-      <button
-        type="button"
-        onClick={onConfirm}
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1B3687] px-4 py-2.5 font-ui text-sm font-bold text-white transition-colors hover:bg-[#152b6b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] active:scale-[0.98] sm:w-auto"
-      >
-        <span>Aprobar y abrir mi espacio</span>
-        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-      </button>
+    <div className={`border-b border-[#2C221E]/10 py-3 ${className}`}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-ui text-xs font-bold uppercase tracking-[0.18em] text-[#8A786D]">
+          {label}
+        </p>
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={`Editar ${label.toLowerCase()}`}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#1B3687]/70 transition-colors hover:bg-[#1B3687]/10 hover:text-[#1B3687] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687]"
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="mt-1 font-editorial text-lg font-semibold leading-snug text-[#2C221E] sm:text-xl">
+        {children}
+      </div>
     </div>
   );
 }
 
-export default function WidgetProposalScreen({ businessProfile, onBack, onApprove }) {
-  const [isAnalyzing, setIsAnalyzing] = useState(true);
-  const [aiProposal, setAiProposal] = useState(() =>
-    addRecommendationFlags(buildMockAIRecommendation(businessProfile))
+export default function WidgetProposalScreen({ businessProfile, onEditField, onApprove }) {
+  const [isPinVisible, setIsPinVisible] = useState(false);
+  const pinRevealTimeoutRef = useRef(null);
+  const dialogScrollRef = useRef(null);
+  const aiProposal = useMemo(
+    () => buildMockAIRecommendation(businessProfile),
+    [businessProfile]
   );
-  const [selectedWidgetId, setSelectedWidgetId] = useState('');
-  const { copy } = THEME_CONFIG;
-
-  useEffect(() => {
-    setIsAnalyzing(true);
-    // TODO: CONECTAR BACKEND NODE.JS - POST /api/ai/recommend-widgets
-    const adapted = addRecommendationFlags(buildMockAIRecommendation(businessProfile));
-    setAiProposal(adapted);
-    setSelectedWidgetId(
-      adapted.widgets.find((widget) => widget.enabled)?.uiId || adapted.widgets[0]?.uiId || ''
-    );
-
-    const timer = setTimeout(() => setIsAnalyzing(false), 1350);
-    return () => clearTimeout(timer);
-  }, [businessProfile]);
-
   const enabledWidgets = aiProposal.widgets.filter((widget) => widget.enabled);
   const inactiveWidgets = aiProposal.widgets.filter((widget) => !widget.enabled);
   const displayedWidgets = [...enabledWidgets, ...inactiveWidgets];
-  const selectedWidget =
-    displayedWidgets.find((widget) => widget.uiId === selectedWidgetId) ||
-    enabledWidgets[0] ||
-    aiProposal.widgets[0];
+  const pin = String(businessProfile.pin || '');
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    dialogScrollRef.current?.scrollTo(0, 0);
+
+    return () => {
+      if (pinRevealTimeoutRef.current) {
+        clearTimeout(pinRevealTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const togglePinVisibility = () => {
+    if (isPinVisible) {
+      setIsPinVisible(false);
+      if (pinRevealTimeoutRef.current) {
+        clearTimeout(pinRevealTimeoutRef.current);
+      }
+      return;
+    }
+
+    setIsPinVisible(true);
+    pinRevealTimeoutRef.current = window.setTimeout(() => {
+      setIsPinVisible(false);
+      pinRevealTimeoutRef.current = null;
+    }, 1000);
+  };
 
   const handleConfirm = () => {
     onApprove(enabledWidgets.map((widget) => widget.uiId));
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-canvas text-[#2C221E]">
-      <header className="flex w-full items-center px-5 pt-2 sm:px-8 lg:px-12">
-        <BrandLogo variant="horizontal" className="!h-12 !w-40 sm:!h-14 sm:!w-48" />
-      </header>
-
-      <main className="flex min-h-0 w-full flex-1 flex-col px-4 pb-8 pt-2 sm:px-7 lg:px-10">
-        {isAnalyzing ? (
-          <div className="flex flex-1 flex-col items-center justify-center text-center">
-            <div className="mb-5 h-12 w-12 animate-spin rounded-full border-4 border-[#E5D0B4] border-t-[#1B3687]" />
-            <h1 className="font-editorial text-2xl font-semibold text-[#2C221E] sm:text-3xl">
-              {copy.proposal.loadingTitle}
-            </h1>
-            <p className="mt-3 max-w-md font-ui text-sm leading-relaxed text-[#6A5B53]">
-              {copy.proposal.loadingSubtitle}
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className="relative mb-4 flex flex-col items-center gap-3 lg:mb-5">
-              <div className="w-full text-center lg:px-40">
-                <h1 className="mx-auto w-full text-center font-editorial text-2xl font-semibold leading-tight text-[#2C221E] text-balance sm:text-3xl lg:text-4xl">
-                  Preparamos esto para{' '}
-                  <em className="italic text-[#A8241C]">
-                    {businessProfile.businessName || 'tu negocio'}
-                  </em>
-                </h1>
-                <p className="mx-auto mt-2 max-w-2xl font-ui text-xs leading-relaxed text-[#6A5B53] sm:text-sm">
-                  Estos son los Widgets que podrás utilizar en tu espacio.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onBack}
-                className="inline-flex min-h-10 shrink-0 items-center gap-1.5 self-end rounded-lg px-2 font-ui text-sm font-bold text-[#1B3687] transition-colors hover:text-[#A8241C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] lg:absolute lg:right-0 lg:top-1/2 lg:-translate-y-1/2"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Ajustar respuesta</span>
-              </button>
+    <div
+      ref={dialogScrollRef}
+      className="flex min-h-screen items-center justify-center overflow-y-auto px-4 py-6 text-[#2C221E] sm:px-6"
+    >
+      <main
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="proposal-title"
+        className="my-auto w-full max-w-2xl"
+      >
+        <section className="relative mx-auto flex w-full flex-col overflow-hidden rounded-3xl border border-[#2C221E]/10 bg-canvas px-5 py-8 shadow-[0_24px_80px_rgba(20,15,12,0.3)] sm:px-7 sm:py-9 lg:max-w-[560px]">
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-3 bg-[repeating-linear-gradient(90deg,#A8241C_0_18px,#1B3687_18px_47px,#E5D0B4_47px_76px)]"
+            />
+            <div className="relative mb-5 text-center sm:mb-7">
+              <h1 id="proposal-title" className="font-editorial text-3xl font-semibold leading-tight text-[#2C221E] sm:text-4xl">
+                Confirma tu <em className="text-[#A8241C]">espacio</em>
+              </h1>
+              <p className="mx-auto mt-2 max-w-xl font-ui text-sm leading-relaxed text-[#6A5B53]">
+                Revisa tus datos antes de continuar. Si algo necesita corregirse, puedes volver a
+                tus respuestas.
+              </p>
             </div>
 
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-6">
-              <section className="hidden min-h-0 flex-col lg:col-span-5 lg:flex">
-                <div className="flex flex-col gap-2 lg:min-h-0 lg:flex-1" role="tablist" aria-label="Módulos del espacio">
-                  {displayedWidgets.map((widget, index) => {
-                    const isSelected = widget.uiId === selectedWidget?.uiId;
-                    const WidgetIcon = ICON_COMPONENTS[widget.iconName] || ShoppingBag;
+            <div aria-hidden="true" className="mb-3 flex items-center gap-5">
+              <span className="h-px flex-1 bg-[#1B3687]/30" />
+              <svg className="h-4 w-10 shrink-0" viewBox="0 0 40 16" fill="none">
+                <path d="M2 8C6 2 11 2 16 8C11 14 6 14 2 8Z" fill="#1E6B38" />
+                <path d="M38 8C34 2 29 2 24 8C29 14 34 14 38 8Z" fill="#1E6B38" />
+                <circle cx="20" cy="8" r="5" fill="#1B3687" />
+                <circle cx="20" cy="8" r="2.5" fill="#A8241C" />
+              </svg>
+              <span className="h-px flex-1 bg-[#1B3687]/30" />
+            </div>
 
-                    return (
-                      <button
-                        key={widget.uiId}
-                        type="button"
-                        role="tab"
-                        aria-selected={isSelected}
-                        onMouseEnter={() => setSelectedWidgetId(widget.uiId)}
-                        onFocus={() => setSelectedWidgetId(widget.uiId)}
-                        onClick={() => setSelectedWidgetId(widget.uiId)}
-                        className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] ${
-                          widget.enabled ? '' : 'grayscale opacity-70'
-                        } ${
-                          isSelected
-                            ? widget.enabled
-                              ? 'proposal-tab-connector min-h-[88px] bg-[#A8241C]/10'
-                              : 'proposal-tab-connector min-h-[88px] bg-[#494441] text-white'
-                            : widget.enabled
-                              ? 'min-h-[60px] hover:bg-[#A8241C]/10'
-                              : 'min-h-[60px] hover:bg-[#494441]'
-                        }`}
-                      >
-                        <span className="w-8 shrink-0 font-ui text-xs font-bold tracking-wider text-[#6A5B53]">
-                          {String(index + 1).padStart(2, '0')}
-                        </span>
-                        <WidgetIcon
-                          className={`h-5 w-5 shrink-0 ${
-                            widget.enabled ? 'text-[#1B3687]' : 'text-[#494441]'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span
-                            className={`block font-editorial text-base font-semibold leading-tight sm:text-lg ${
-                              widget.enabled ? 'text-[#1B3687]' : 'text-[#494441]'
-                            } ${isSelected && !widget.enabled ? '!text-white' : ''}`}
-                          >
-                            {widget.title}
-                          </span>
-                          {isSelected && (
-                            <span
-                              className={`mt-1 block line-clamp-1 font-ui text-xs ${
-                                isSelected && !widget.enabled ? 'text-white/75' : 'text-[#6A5B53]'
-                              }`}
-                            >
-                              {widget.subtitle}
-                            </span>
-                          )}
-                        </span>
-                        {widget.enabled ? (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1E6B38]/10 px-2 py-1 font-ui text-[10px] font-semibold text-[#1B3687]">
-                            <Check className="h-3 w-3" aria-hidden="true" />
-                            Incluido
-                          </span>
-                        ) : (
-                          <span
-                            className={`hidden shrink-0 font-ui text-[10px] sm:inline ${
-                              isSelected ? 'text-white/75' : 'text-[#494441]'
-                            }`}
-                          >
-                            No activado
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+            <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2 ">
+              <ReviewField label="Nombre del negocio" onEdit={() => onEditField(1)}>
+                {businessProfile.businessName || 'Mi negocio'}
+              </ReviewField>
+              <ReviewField label="Tu nombre" onEdit={() => onEditField(2)}>
+                {businessProfile.ownerName || 'Mi nombre'}
+              </ReviewField>
+              <ReviewField label="Tu PIN" className="sm:col-span-2" onEdit={() => onEditField(3)}>
+                <div className="flex items-center justify-start gap-2">
+                  <span className="font-ui text-xl tracking-[0.3em]" aria-live="polite">
+                    {isPinVisible ? pin : '•'.repeat(Math.max(pin.length, 4))}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={togglePinVisibility}
+                    aria-label={isPinVisible ? 'Ocultar PIN' : 'Ver PIN por un segundo'}
+                    className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full text-[#1B3687] transition-colors hover:bg-[#1B3687]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687]"
+                  >
+                    {isPinVisible ? (
+                      <EyeOff className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
-
-                <ProposalApprovalActions
-                  enabledCount={enabledWidgets.length}
-                  totalCount={aiProposal.widgets.length}
-                  onConfirm={handleConfirm}
-                />
-              </section>
-
-              <section
-                className="hidden min-h-[360px] lg:col-span-7 lg:block lg:h-full lg:min-h-0"
-                aria-label="Vista previa del módulo seleccionado"
+              </ReviewField>
+              <ReviewField
+                label="De qué trata tu negocio"
+                className="sm:col-span-2"
+                onEdit={() => onEditField(4)}
               >
-                {selectedWidget && (
-                  <AnimatePresence mode="wait" initial={false}>
-                    <WidgetPreviewCard
-                      key={selectedWidget.uiId}
-                      widget={selectedWidget}
-                      animated
-                    >
-                    </WidgetPreviewCard>
-                  </AnimatePresence>
-                )}
-              </section>
-
-              <section className="flex flex-col gap-4 lg:hidden" aria-label="Visores de módulos">
-                {displayedWidgets.map((widget) => (
-                  <WidgetPreviewCard key={widget.uiId} widget={widget} />
-                ))}
-                <ProposalApprovalActions
-                  enabledCount={enabledWidgets.length}
-                  totalCount={aiProposal.widgets.length}
-                  onConfirm={handleConfirm}
-                />
-              </section>
+                <p className="font-ui text-sm font-normal leading-relaxed text-[#51443D]">
+                  {businessProfile.prompt || 'Aún no agregaste una descripción.'}
+                </p>
+              </ReviewField>
             </div>
-          </>
-        )}
+
+            <section className="mt-5" aria-label="Módulos preparados">
+              <div className="mb-2 flex flex-col items-start gap-1">
+                <h2 className="font-ui text-xs font-bold uppercase tracking-[0.18em] text-[#8A786D]">
+                  Módulos preparados para ti
+                </h2>
+                <span className="self-end font-ui text-xs text-[#8A786D]">
+                  {enabledWidgets.length} de {aiProposal.widgets.length} activos
+                </span>
+              </div>
+              <ol className="divide-y divide-[#2C221E]/10">
+                {displayedWidgets.map((widget) => {
+                  const isEnabled = widget.enabled;
+
+                  return (
+                    <li
+                      key={widget.uiId}
+                      className={`flex items-center gap-3 py-2.5 ${
+                        isEnabled ? 'text-[#2C221E]' : 'text-[#8A786D]'
+                      }`}
+                    >
+                      <span className="w-8 shrink-0 font-ui text-sm font-semibold tabular-nums text-[#8A786D]">
+                        {String(displayedWidgets.indexOf(widget) + 1).padStart(2, '0')}.
+                      </span>
+                      <span className="min-w-0 flex-1 font-editorial text-base font-semibold leading-snug sm:text-lg">
+                        {widget.title}
+                      </span>
+                      {isEnabled ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 font-ui text-sm font-semibold text-[#1E6B38]">
+                          <Check className="h-4 w-4" aria-hidden="true" />
+                          Listo
+                        </span>
+                      ) : (
+                        <span className="shrink-0 font-ui text-xs text-[#8A786D]">Después</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+              {inactiveWidgets.length > 0 && (
+                <p className="mt-2 font-editorial text-sm leading-relaxed text-[#8A786D]">
+                  Disponible para activar después:{' '}
+                  {inactiveWidgets.map((widget) => widget.title).join(', ')}.
+                </p>
+              )}
+            </section>
+
+            <button
+              type="button"
+              onClick={handleConfirm}
+              className="mt-6 flex min-h-14 w-full max-w-[220px] self-center items-center justify-center rounded-2xl bg-[#1B3687] px-5 py-3 font-editorial text-lg font-bold text-white shadow-md shadow-[#1B3687]/15 transition-colors hover:bg-[#152b6b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] active:scale-[0.99] sm:text-xl"
+            >
+              <span>Confirmar</span>
+            </button>
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-3 bg-[repeating-linear-gradient(90deg,#A8241C_0_18px,#1B3687_18px_47px,#E5D0B4_47px_76px)]"
+            />
+        </section>
       </main>
     </div>
   );

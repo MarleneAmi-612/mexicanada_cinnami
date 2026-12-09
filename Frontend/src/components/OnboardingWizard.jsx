@@ -23,19 +23,32 @@ import BrandLogo from './BrandLogo';
 
 const TOTAL_STEPS = 4;
 
-export default function OnboardingWizard({ initialData, onBackToWelcome, onComplete }) {
-  const [step, setStep] = useState(1);
+export default function OnboardingWizard({
+  initialData,
+  editingStepRequest,
+  onBackToWelcome,
+  onCancelSingleEdit,
+  onComplete,
+}) {
+  const [step, setStep] = useState(editingStepRequest || 1);
+  const [editingSingleStep, setEditingSingleStep] = useState(editingStepRequest ?? null);
   const [businessName, setBusinessName] = useState(
-    initialData?.businessName === THEME_CONFIG.brand.defaultBusinessName
+    !editingStepRequest && initialData?.businessName === THEME_CONFIG.brand.defaultBusinessName
       ? ''
       : initialData?.businessName || ''
   );
   const [ownerName, setOwnerName] = useState(
-    initialData?.ownerName === THEME_CONFIG.brand.defaultOwnerName
+    !editingStepRequest && initialData?.ownerName === THEME_CONFIG.brand.defaultOwnerName
       ? ''
       : initialData?.ownerName || ''
   );
-  const [pinDigits, setPinDigits] = useState(['', '', '', '']);
+  const [pinDigits, setPinDigits] = useState(() => {
+    if (!editingStepRequest) return ['', '', '', ''];
+    const savedPin = String(initialData?.pin || '')
+      .replace(/\D/g, '')
+      .slice(0, 4);
+    return Array.from({ length: 4 }, (_, index) => savedPin[index] || '');
+  });
   const [revealedPinIndex, setRevealedPinIndex] = useState(null);
   const [promptText, setPromptText] = useState(initialData?.prompt || '');
   const [isListening, setIsListening] = useState(false);
@@ -108,6 +121,11 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
     if (isAdvancing) return;
     setValidationAttempted(false);
     setSuccessMessage('');
+    if (editingSingleStep !== null) {
+      setEditingSingleStep(null);
+      onCancelSingleEdit();
+      return;
+    }
     if (step === 1) {
       onBackToWelcome();
     } else {
@@ -156,8 +174,6 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
       return;
     }
     setValidationAttempted(false);
-    setSuccessMessage(copy.onboarding.successMessages[step - 1]);
-    setIsAdvancing(true);
 
     const collectedData = {
       businessName: businessName.trim(),
@@ -165,6 +181,15 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
       pin: fullPin,
       prompt: promptText.trim(),
     };
+
+    if (editingSingleStep !== null) {
+      setEditingSingleStep(null);
+      onComplete(collectedData);
+      return;
+    }
+
+    setSuccessMessage(copy.onboarding.successMessages[step - 1]);
+    setIsAdvancing(true);
 
     completionTimeoutRef.current = window.setTimeout(() => {
       setIsAdvancing(false);
@@ -401,7 +426,9 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg pr-3 font-ui text-sm font-bold text-[#163a96] hover:text-[#a6160b] disabled:cursor-wait disabled:opacity-60 cursor-pointer"
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                    <span>{copy.onboarding.backButton}</span>
+                    <span>
+                      {editingSingleStep !== null ? 'Cancelar edición' : copy.onboarding.backButton}
+                    </span>
                   </button>
                   <span className="font-ui text-xs font-semibold tabular-nums text-[#6A5B53] sm:text-sm">
                     Paso {step} de {TOTAL_STEPS}
@@ -755,11 +782,15 @@ export default function OnboardingWizard({ initialData, onBackToWelcome, onCompl
                   style={{ backgroundColor: colors.primary }}
                 >
                   <span>
-                    {step === TOTAL_STEPS
-                      ? copy.onboarding.steps.aiDiscovery.analyzeCta
-                      : copy.onboarding.continueButton}
+                    {editingSingleStep !== null
+                      ? 'Guardar y volver'
+                      : step === TOTAL_STEPS
+                        ? copy.onboarding.steps.aiDiscovery.analyzeCta
+                        : copy.onboarding.continueButton}
                   </span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  {editingSingleStep === null && (
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  )}
                 </button>
                 <p className="mt-3 text-center font-ui text-xs text-[#6A5B53]">
                   No necesitas tenerlo todo resuelto para empezar.

@@ -44,6 +44,7 @@ export class HttpPeyClient implements PeyClient {
     private readonly apiKey: string,
     private readonly fetchImpl: typeof fetch = fetch,
     private readonly timeoutMs = 10000,
+    private readonly bankAccountId?: string,
   ) {}
 
   private async call(method: string, path: string, body?: unknown): Promise<Response> {
@@ -71,6 +72,7 @@ export class HttpPeyClient implements PeyClient {
       numRef: input.numRef,
       expiration: input.expirationSeconds,
       metadata: input.metadata,
+      ...(this.bankAccountId ? { bankAccountId: this.bankAccountId } : {}),
     });
     if (res.status === 201) {
       const data = (await res.json().catch(() => null)) as { id?: string; qrString?: string } | null;

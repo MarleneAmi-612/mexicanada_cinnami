@@ -1,0 +1,573 @@
+import { THEME_CONFIG } from '../config/themeConfig';
+import {
+  adaptAssistantReply,
+  centsToPesos,
+  formatCreateCustomChargeRequest,
+  formatCreateSaleRequest,
+  parseCodiChargeResponse,
+  pesosToCents,
+} from './apiContract';
+
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+export const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3100';
+
+const workspaceCatalogs = new Map();
+const TERMINAL_SALE_STATUSES = new Set(['paid', 'expired', 'cancelled']);
+
+function getApiUrl(path) {
+  return `${API_BASE_URL.replace(/\/+$/, '')}${path}`;
+}
+
+export async function requestJson(path, { method = 'GET', body } = {}) {
+  const response = await fetch(getApiUrl(path), {
+    method,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const responseText = await response.text();
+  let responseData = null;
+
+  if (responseText) {
+    try {
+      responseData = JSON.parse(responseText);
+    } catch (parseError) {
+      if (response.ok) {
+        throw new Error(`La API respondió con JSON inválido en ${path}.`, {
+          cause: parseError,
+        });
+      }
+    }
+  }
+
+  if (!response.ok) {
+    const error = new Error(
+      responseData?.error?.message ||
+        responseData?.message ||
+        `La API respondió con ${response.status} al consultar ${path}.`
+    );
+    error.status = response.status;
+    error.code = responseData?.error?.code;
+    throw error;
+  }
+
+  if (responseText && responseData === null) {
+    throw new Error(`La API respondió con JSON inválido en ${path}.`);
+  }
+
+  return responseData;
+}
+
+function normalizeProductKey(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function buildProductCatalogMap(responseData) {
+  const products = Array.isArray(responseData)
+    ? responseData
+    : responseData?.products || responseData?.data?.products;
+
+  if (!Array.isArray(products)) {
+    throw new Error('La respuesta del catálogo no contiene una lista de productos.');
+  }
+
+  const productIds = new Map();
+  products.forEach((product) => {
+    const productId = product.id || product.productId;
+    if (!productId) return;
+
+    const nameKey = normalizeProductKey(product.name);
+    if (nameKey) productIds.set(`name:${nameKey}`, productId);
+
+    [product.sku, product.localId, product.clientId, product.id].forEach((alias) => {
+      if (alias) productIds.set(`id:${alias}`, productId);
+    });
+  });
+
+  return { products, productIds };
+}
+
+async function fetchWorkspaceProductCatalog(workspaceId) {
+  const responseData = await requestJson(
+    `/workspaces/${encodeURIComponent(workspaceId)}/products`
+  );
+  const catalog = buildProductCatalogMap(responseData);
+  workspaceCatalogs.set(workspaceId, catalog);
+  return catalog;
+}
+
+export function buildDemoCredentials({ businessName, ownerName, pin } = {}) {
+  const normalizedBusinessName = String(businessName || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const normalizedPin = String(pin || '');
+
+  if (!/^\d{4}$/.test(normalizedPin)) {
+    throw new Error('Se requiere un PIN de cuatro dígitos para iniciar sesión.');
+  }
+
+  return {
+    email: `${normalizedBusinessName || 'comercio'}@mexicanada.demo`,
+    name: ownerName || businessName || 'Comerciante',
+    password: `mexicanada-${normalizedPin}`,
+  };
+}
+
+/** Módulos mínimos que necesita el mostrador para vender y cobrar. */
+const REQUIRED_BACKEND_KEYS = ['ventas', 'inventario', 'cobros'];
+const CATEGORY_STORAGE_KEY = 'mexicanada_product_categories';
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MX_TIMEZONE = 'America/Mexico_City';
+
+const ws = (workspaceId) => `/workspaces/${encodeURIComponent(workspaceId)}`;
+
+function readStoredCategories() {
+  try {
+    return JSON.parse(window.localStorage.getItem(CATEGORY_STORAGE_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+/** El backend no guarda categorías: se recuerdan en este dispositivo (por id o por nombre). */
+export function rememberProductCategory(productId, category) {
+  if (!productId || !category) return;
+  try {
+    const stored = readStoredCategories();
+    stored[productId] = category;
+    window.localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify(stored));
+  } catch {
+    // Solo se pierde la etiqueta de categoría; el producto sí queda guardado.
+  }
+}
+
+function categoryFor(product) {
+  const stored = readStoredCategories();
+  if (stored[product.id]) return stored[product.id];
+  const seeded = THEME_CONFIG.initialData.products.find(
+    (item) => normalizeProductKey(item.name) === normalizeProductKey(product.name)
+  );
+  return seeded?.category || 'General';
+}
+
+function toUiProduct(product) {
+  return {
+    id: product.id,
+    name: product.name,
+    price: centsToPesos(product.priceCents),
+    stock: product.stock,
+    category: categoryFor(product),
+  };
+}
+
+function formatTime(isoDate) {
+  const date = isoDate ? new Date(isoDate) : new Date();
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  return safeDate.toLocaleTimeString('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: MX_TIMEZONE,
+  });
+}
+
+function todayInMexico() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: MX_TIMEZONE });
+}
+
+// Una sola sesión "actual": evita crear dos negocios si dos pantallas la piden a la vez.
+let currentSession = null;
+let currentRecommendation = null;
+
+/** Cuenta + negocio. Devuelve el id del negocio (workspace) y lo crea si es la primera vez. */
+export function startLiveSession(profile) {
+  const credentials = buildDemoCredentials(profile);
+  const key = `${credentials.email}|${credentials.password}`;
+  if (currentSession?.key === key) return currentSession.promise;
+
+  const promise = openLiveSession(profile, credentials);
+  currentSession = { key, promise };
+  promise.catch(() => {
+    if (currentSession?.promise === promise) currentSession = null;
+  });
+  return promise;
+}
+
+async function openLiveSession(profile, credentials) {
+
+  try {
+    await requestJson('/auth/register', { method: 'POST', body: credentials });
+  } catch (error) {
+    if (error.status !== 409) throw error;
+    try {
+      await requestJson('/auth/login', {
+        method: 'POST',
+        body: { email: credentials.email, password: credentials.password },
+      });
+    } catch (loginError) {
+      if (loginError.status === 401) {
+        throw new Error(
+          'Ese negocio ya existe con otro PIN. Usa el PIN con el que lo creaste.',
+          { cause: loginError }
+        );
+      }
+      throw loginError;
+    }
+  }
+
+  const list = await requestJson('/workspaces');
+  let workspace = list?.workspaces?.[0];
+  if (!workspace) {
+    const created = await requestJson('/workspaces', {
+      method: 'POST',
+      body: {
+        name: String(profile.businessName || 'Mi negocio').trim().slice(0, 100),
+        kind: 'comercial',
+      },
+    });
+    workspace = created?.workspace;
+  }
+  if (!workspace?.id) {
+    throw new Error('No se pudo abrir el negocio en el servidor.');
+  }
+  return workspace.id;
+}
+
+async function installedBackendKeys(workspaceId) {
+  const response = await requestJson(`${ws(workspaceId)}/widgets`);
+  return new Set(
+    (response?.widgets || []).filter((w) => w.status === 'active').map((w) => w.id)
+  );
+}
+
+/** Pide a la IA una propuesta de módulos para lo que dijo la persona. No instala nada. */
+export async function requestAssistantProposal(workspaceId, profile) {
+  const text = `Mi negocio se llama ${String(profile.businessName || '').trim()}. ${String(profile.prompt || '').trim()}`
+    .trim()
+    .slice(0, 1000);
+  const reply = await requestJson(`${ws(workspaceId)}/assistant/messages`, {
+    method: 'POST',
+    body: { text },
+  });
+  return reply;
+}
+
+export async function approveAssistantProposal(workspaceId, proposalId, backendKeys) {
+  return requestJson(`${ws(workspaceId)}/proposals/${encodeURIComponent(proposalId)}/approve`, {
+    method: 'POST',
+    body: { widgetIds: backendKeys },
+  });
+}
+
+/**
+ * Asegura que estén instalados los módulos pedidos. Si falta alguno (por ejemplo, un negocio que
+ * nunca pasó por la propuesta), se los pide al asistente y se aprueban SOLO los que faltan.
+ */
+export async function ensureBackendModules(workspaceId, requiredKeys = REQUIRED_BACKEND_KEYS) {
+  const active = await installedBackendKeys(workspaceId);
+  const missing = requiredKeys.filter((key) => !active.has(key));
+  if (missing.length === 0) return;
+
+  const reply = await requestJson(`${ws(workspaceId)}/assistant/messages`, {
+    method: 'POST',
+    body: { text: 'Quiero ventas, inventario, cobros con CoDi y resumen de ingresos' },
+  });
+  const proposal = reply?.proposal;
+  if (proposal) {
+    const offered = new Set(proposal.items.map((item) => item.widgetId));
+    const toApprove = requiredKeys.filter((key) => offered.has(key) && !active.has(key));
+    if (toApprove.length > 0) await approveAssistantProposal(workspaceId, proposal.id, toApprove);
+  }
+
+  const after = await installedBackendKeys(workspaceId);
+  const stillMissing = requiredKeys.filter((key) => !after.has(key));
+  if (stillMissing.length > 0) {
+    throw new Error(`No se pudieron activar estos módulos: ${stillMissing.join(', ')}.`);
+  }
+}
+
+async function fetchProducts(workspaceId) {
+  const response = await requestJson(`${ws(workspaceId)}/products`);
+  return (response?.products || []).filter((product) => product.active !== false);
+}
+
+/** Negocio nuevo y vacío: se carga el catálogo de ejemplo para poder vender de inmediato. */
+async function seedProductsIfEmpty(workspaceId, products) {
+  if (products.length > 0) return products;
+  for (const product of THEME_CONFIG.initialData.products) {
+    const created = await requestJson(`${ws(workspaceId)}/products`, {
+      method: 'POST',
+      body: {
+        name: product.name,
+        priceCents: pesosToCents(product.price),
+        stock: product.stock,
+      },
+    });
+    rememberProductCategory(created?.product?.id, product.category);
+  }
+  return fetchProducts(workspaceId);
+}
+
+export async function fetchLiveProducts(workspaceId) {
+  const products = await fetchProducts(workspaceId);
+  return products.map(toUiProduct);
+}
+
+/** Ingresos CONFIRMADOS de hoy y últimos pagos CoDi. Si un módulo no está activo, se devuelve vacío. */
+export async function fetchLiveDayFigures(workspaceId) {
+  const today = todayInMexico();
+  const [summary, recent] = await Promise.all([
+    requestJson(`${ws(workspaceId)}/summary?from=${today}&to=${today}`).catch(() => null),
+    requestJson(`${ws(workspaceId)}/charges/recent`).catch(() => null),
+  ]);
+
+  const transactions = (recent?.payments || []).map((payment) => ({
+    id: payment.saleId,
+    concept: payment.description || 'Cobro CoDi confirmado',
+    amount: centsToPesos(payment.totalCents),
+    time: formatTime(payment.paidAt),
+    createdAt: payment.paidAt || new Date().toISOString(),
+    status: 'confirmed',
+  }));
+  const todayRevenue = summary
+    ? centsToPesos(summary.confirmed?.totalCents)
+    : transactions.reduce((total, tx) => total + tx.amount, 0);
+
+  return { todayRevenue, transactions };
+}
+
+/** Toda la información viva que pinta el tablero. */
+export async function loadLiveSnapshot(workspaceId, { seed = false } = {}) {
+  let products = await fetchProducts(workspaceId).catch((error) => {
+    if (error.code === 'widget_not_active') return [];
+    throw error;
+  });
+  if (seed) products = await seedProductsIfEmpty(workspaceId, products);
+  const figures = await fetchLiveDayFigures(workspaceId);
+  return { products: products.map(toUiProduct), ...figures };
+}
+
+export async function registerOrLoginDemoSession(profile) {
+  if (USE_MOCK) {
+    return { workspaceId: null, productIdMap: {}, products: [], todayRevenue: 0, transactions: [] };
+  }
+
+  const workspaceId = await startLiveSession(profile);
+  await ensureBackendModules(workspaceId);
+  const snapshot = await loadLiveSnapshot(workspaceId, { seed: true });
+  workspaceCatalogs.delete(workspaceId);
+  return { workspaceId, productIdMap: {}, ...snapshot };
+}
+
+/** Recomendación de la IA para la pantalla "Confirma tu espacio" (una por perfil). */
+export function requestLiveRecommendation(profile) {
+  const credentials = buildDemoCredentials(profile);
+  const key = `${credentials.email}|${credentials.password}|${profile.businessName}|${profile.prompt}`;
+  if (currentRecommendation?.key === key) return currentRecommendation.promise;
+
+  const promise = (async () => {
+    const workspaceId = await startLiveSession(profile);
+    const reply = await requestAssistantProposal(workspaceId, profile);
+    const installed = await installedBackendKeys(workspaceId);
+    return { workspaceId, ...adaptAssistantReply(reply, installed) };
+  })();
+  currentRecommendation = { key, promise };
+  promise.catch(() => {
+    if (currentRecommendation?.promise === promise) currentRecommendation = null;
+  });
+  return promise;
+}
+
+/** Tras aprobar o cerrar sesión, la propuesta vieja ya no debe reutilizarse. */
+export function forgetLiveRecommendation() {
+  currentRecommendation = null;
+}
+
+export async function createLiveProduct(workspaceId, { name, price, stock, category }) {
+  const response = await requestJson(`${ws(workspaceId)}/products`, {
+    method: 'POST',
+    body: { name, priceCents: pesosToCents(price), stock: Math.max(0, Number(stock) || 0) },
+  });
+  rememberProductCategory(response?.product?.id, category);
+  return response?.product;
+}
+
+export async function adjustLiveStock(workspaceId, productId, delta) {
+  return requestJson(`${ws(workspaceId)}/products/${encodeURIComponent(productId)}/stock`, {
+    method: 'POST',
+    body: { delta },
+  });
+}
+
+export async function logoutLiveSession() {
+  currentSession = null;
+  currentRecommendation = null;
+  if (USE_MOCK) return;
+  await requestJson('/auth/logout', { method: 'POST' }).catch(() => {});
+}
+
+function makeMockCharge({ items, fallbackAmountMxn, businessName, concept }) {
+  const transactionId = `CODI-${Math.floor(1000 + Math.random() * 9000)}`;
+  const totalAmount =
+    fallbackAmountMxn ??
+    items.reduce(
+      (total, item) => total + Number(item.price || 0) * Number(item.quantity || 0),
+      0
+    );
+
+  return {
+    transactionId,
+    businessName,
+    totalAmount,
+    items,
+    customConcept: concept,
+  };
+}
+
+export async function initiateCodiCharge({
+  workspaceId,
+  items = [],
+  fallbackAmountMxn,
+  concept,
+  businessName,
+}) {
+  if (USE_MOCK) {
+    return makeMockCharge({ items, fallbackAmountMxn, businessName, concept });
+  }
+
+  if (!workspaceId) {
+    throw new Error('No hay una sesión de negocio activa para crear el cobro.');
+  }
+
+  const normalizedItems = Array.isArray(items) ? items : [];
+  const base = ws(workspaceId);
+  let createdSale;
+  let chargeResponse;
+
+  if (normalizedItems.length > 0) {
+    let catalog = null;
+    const backendItems = [];
+    for (const item of normalizedItems) {
+      if (UUID_PATTERN.test(String(item.id))) {
+        backendItems.push({ productId: item.id, qty: item.quantity });
+        continue;
+      }
+      // Productos con id local (catálogo de ejemplo): se buscan por nombre en el backend.
+      if (!catalog) {
+        catalog = workspaceCatalogs.get(workspaceId) || (await fetchWorkspaceProductCatalog(workspaceId));
+      }
+      const productId =
+        catalog.productIds.get(`id:${item.id}`) ||
+        catalog.productIds.get(`name:${normalizeProductKey(item.name)}`);
+      if (!productId) {
+        throw new Error(
+          `No se encontró "${item.name}" en el catálogo del backend. Sincroniza el producto antes de cobrarlo.`
+        );
+      }
+      backendItems.push({ productId, qty: item.quantity });
+    }
+
+    const createdSaleResponse = await requestJson(`${base}/sales`, {
+      method: 'POST',
+      body: formatCreateSaleRequest(backendItems),
+    });
+    createdSale = createdSaleResponse?.sale || createdSaleResponse;
+    if (!createdSale?.id) {
+      throw new Error('La respuesta de creación de venta no incluyó sale.id.');
+    }
+    chargeResponse = await requestJson(`${base}/sales/${encodeURIComponent(createdSale.id)}/charge`, {
+      method: 'POST',
+    });
+  } else {
+    if (!Number.isFinite(Number(fallbackAmountMxn)) || Number(fallbackAmountMxn) <= 0) {
+      throw new Error('El monto del cobro libre debe ser mayor que cero.');
+    }
+    // Cobro libre: una sola llamada crea la venta de una línea y su QR.
+    chargeResponse = await requestJson(`${base}/charges`, {
+      method: 'POST',
+      body: formatCreateCustomChargeRequest({
+        amountMxn: fallbackAmountMxn,
+        concept: concept || 'Cobro rápido directo',
+      }),
+    });
+    createdSale = chargeResponse?.sale;
+  }
+
+  const responseSale = chargeResponse?.sale || {};
+  const normalizedCharge = parseCodiChargeResponse({
+    ...chargeResponse,
+    sale: { ...createdSale, ...responseSale },
+  });
+
+  return {
+    ...normalizedCharge,
+    saleId: normalizedCharge.saleId || createdSale.id,
+    workspaceId,
+    businessName,
+    concept: concept || createdSale.concept || '',
+    items: normalizedItems,
+  };
+}
+
+export async function refreshCodiCharge(workspaceId, saleId) {
+  if (USE_MOCK) {
+    throw new Error('La actualización de cobros solo está disponible con el backend activo.');
+  }
+
+  const response = await requestJson(
+    `/workspaces/${encodeURIComponent(workspaceId)}/sales/${encodeURIComponent(saleId)}/charge/refresh`,
+    { method: 'POST' }
+  );
+  return parseCodiChargeResponse(response);
+}
+
+export function pollCodiChargeStatus({ workspaceId, saleId, onUpdate, onError }) {
+  if (USE_MOCK) return () => {};
+
+  let isStopped = false;
+  let requestInFlight = false;
+  let intervalId = null;
+
+  const stopPolling = () => {
+    isStopped = true;
+    if (intervalId !== null) clearInterval(intervalId);
+  };
+
+  const pollOnce = async () => {
+    if (isStopped || requestInFlight) return;
+    requestInFlight = true;
+
+    try {
+      const response = await requestJson(
+        `/workspaces/${encodeURIComponent(workspaceId)}/sales/${encodeURIComponent(saleId)}/charge`
+      );
+      if (isStopped) return;
+
+      const charge = parseCodiChargeResponse(response);
+      onUpdate(charge);
+      if (TERMINAL_SALE_STATUSES.has(charge.saleStatus)) stopPolling();
+    } catch (error) {
+      if (!isStopped) {
+        if (onError) onError(error);
+        else console.error('No se pudo consultar el estado del cobro CoDi.', error);
+      }
+    } finally {
+      requestInFlight = false;
+    }
+  };
+
+  void pollOnce();
+  intervalId = setInterval(pollOnce, 2500);
+  return stopPolling;
+}

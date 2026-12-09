@@ -1,0 +1,6 @@
+{
+  "name": "MEXICANADA",
+  "description": "Punto de venta modular móvil con cobros CoDi sin comisión para pequeños comercios en México.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": []
+}

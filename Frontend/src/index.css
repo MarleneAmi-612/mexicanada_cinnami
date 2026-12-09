@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --color-canvas: #faf2e6;
+    --color-surface: #ffeed7;
+    --color-surface-elevated: #ffeed7;
+    --color-primary: #163a96;
+    --color-secondary: #a6160b;
+    --color-positive: #094909;
+    --color-ink: #2c221e;
+    --font-display: 'Playfair Display', Georgia, serif;
+    --font-body: 'Inria Serif', Georgia, serif;
+  }
+
+  html,
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-editorial {
+    font-family: var(--font-display);
+  }
+
+  .font-ui {
+    font-family: var(--font-body);
+  }
+}
+
+@layer utilities {
+  .bg-canvas {
+    background-color: var(--color-canvas);
+  }
+
+  .bg-canvas-translucent {
+    background-color: color-mix(in srgb, var(--color-canvas) 95%, transparent);
+  }
+}
+
+.onboarding-scroll-panel {
+  scrollbar-width: none;
+}
+
+.onboarding-scroll-panel::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.onboarding-scroll-panel.is-scrolling {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(107, 83, 67, 0.5) transparent;
+}
+
+.onboarding-scroll-panel.is-scrolling::-webkit-scrollbar {
+  width: 5px;
+}
+
+.onboarding-scroll-panel.is-scrolling::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.onboarding-scroll-panel.is-scrolling::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(107, 83, 67, 0.5);
+}
+
+@media (min-width: 64rem) {
+  .proposal-tab-connector::after {
+    position: absolute;
+    top: 50%;
+    right: -1.5rem;
+    width: 1.5rem;
+    height: 4px;
+    background: rgba(168, 36, 28, 0.18);
+    border-radius: 999px;
+    box-shadow: 0 0 8px rgba(168, 36, 28, 0.16);
+    content: '';
+    transform: translateY(-50%);
+  }
+}
+
+/* Números tabulares para precios, contadores de inventario y teclado numérico */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes gentlePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-gentle-pop {
+  animation: gentlePop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes onboardingStepEnter {
+  0% {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-onboarding-step {
+  animation: onboardingStepEnter 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes onboardingProgressPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.animate-onboarding-progress {
+  animation: onboardingProgressPulse 650ms ease-in-out 2;
+}
+
+@keyframes codiConfirmPulse {
+  0% {
+    transform: scale(0.86);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-codi-confirm {
+  animation: codiConfirmPulse 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-pop,
+  .animate-codi-confirm,
+  .animate-onboarding-step,
+  .animate-onboarding-progress {
+    animation: none;
+  }
+}

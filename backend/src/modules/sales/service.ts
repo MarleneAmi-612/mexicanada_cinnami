@@ -57,6 +57,31 @@ export async function createSale(
   });
 }
 
+/**
+ * Cobro libre: una venta de UNA línea sin producto (monto y concepto que pone quien cobra).
+ * Después sigue el flujo normal de cobro CoDi: el QR no paga, solo el webhook validado.
+ */
+export async function createFreeSale(
+  ctx: AppContext,
+  p: { workspaceId: string; userId: string; amountCents: number; concept: string },
+): Promise<{ id: string; status: 'draft'; totalCents: number }> {
+  if (!Number.isInteger(p.amountCents) || p.amountCents < 1) throw badRequest('El monto debe ser mayor a $0');
+  const concept = p.concept.trim() || 'Cobro libre';
+  return ctx.db.tx(async (q) => {
+    const ins = await q.query<{ id: string }>(
+      `INSERT INTO sales (workspace_id, status, total_cents, created_by) VALUES ($1, 'draft', $2, $3) RETURNING id`,
+      [p.workspaceId, p.amountCents, p.userId],
+    );
+    const saleId = ins.rows[0]!.id;
+    await q.query(
+      `INSERT INTO sale_items (sale_id, product_id, name_snapshot, unit_price_cents, qty) VALUES ($1, NULL, $2, $3, 1)`,
+      [saleId, concept, p.amountCents],
+    );
+    await audit(q, { workspaceId: p.workspaceId, actorUserId: p.userId, actorKind: 'user', action: 'sale.created', entity: 'sale', entityId: saleId, details: { totalCents: p.amountCents, free: true } });
+    return { id: saleId, status: 'draft' as const, totalCents: p.amountCents };
+  });
+}
+
 interface LockedSale { id: string; workspace_id: string; status: string; total_cents: number }
 
 /**

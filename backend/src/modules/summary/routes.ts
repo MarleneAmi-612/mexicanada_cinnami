@@ -36,7 +36,7 @@ export function summaryRoutes(ctx: AppContext): Router {
       const top = await ctx.db.query(
         `SELECT si.name_snapshot AS name, sum(si.qty)::int AS units, sum(si.qty * si.unit_price_cents)::int AS "totalCents"
          FROM sale_items si JOIN sales s ON s.id = si.sale_id
-         WHERE s.workspace_id = $1 AND s.status = 'paid' ${range.replaceAll('paid_at', 's.paid_at')}
+         WHERE s.workspace_id = $1 AND s.status = 'paid' AND si.product_id IS NOT NULL ${range.replaceAll('paid_at', 's.paid_at')}
          GROUP BY si.name_snapshot ORDER BY units DESC LIMIT 5`,
         [wid(req), from ?? null, to ?? null],
       );

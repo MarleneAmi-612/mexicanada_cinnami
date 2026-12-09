@@ -60,6 +60,13 @@ sequenceDiagram
 
 Un QR **no** es un pago: la venta solo pasa a `paid` con un pago confirmado y validado en el servidor (RN-016/017).
 
+### Cobro libre
+
+`POST /workspaces/:id/charges` `{ amountCents, concept? }` crea una venta de una sola línea **sin producto**
+(`sale_items.product_id` es nulo) y de inmediato su cobro CoDi, con el mismo flujo de arriba: el QR no paga, solo el
+webhook validado. Esas líneas no descuentan inventario ni cuentan como "más vendidos". `GET /charges/recent` lista
+los últimos pagos CoDi confirmados (con productos o libres). Ambas rutas pertenecen al módulo `cobros`.
+
 ## Estados
 
 Cobro (`payment_attempts.status`): `creating → pending → paid | expired`, y las ramas `failed` (pey dijo que no

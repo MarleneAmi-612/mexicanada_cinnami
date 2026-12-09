@@ -8,6 +8,7 @@ import { AppError } from '../../lib/errors.js';
  * enforce = true  (efectivo, fiado): la mercancía sale ahora; si no alcanza, se rechaza todo.
  * enforce = false (CoDi): el dinero YA llegó, no se puede "rechazar"; se registra el faltante para revisarlo.
  *
+ * Las líneas sin producto (cobros libres) no tocan el inventario.
  * Los productos se bloquean en orden fijo (por id) para que dos ventas simultáneas no se interbloqueen.
  */
 export async function deductInventory(
@@ -16,7 +17,7 @@ export async function deductInventory(
 ): Promise<string[]> {
   const { rows } = await q.query<{ product_id: string; qty: number; name: string }>(
     `SELECT product_id, sum(qty)::int AS qty, min(name_snapshot) AS name
-     FROM sale_items WHERE sale_id = $1 GROUP BY product_id ORDER BY product_id`,
+     FROM sale_items WHERE sale_id = $1 AND product_id IS NOT NULL GROUP BY product_id ORDER BY product_id`,
     [p.saleId],
   );
   const shortfall: string[] = [];

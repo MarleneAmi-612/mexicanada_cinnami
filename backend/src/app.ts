@@ -82,7 +82,7 @@ export function createApp(ctx: AppContext): Express {
   app.use(base, ...scoped);
   app.use(base, compositionRoutes(ctx), auditRoutes(ctx));
   app.use(base, gate('inventario', /^\/products(\/|$)/), inventoryRoutes(ctx));
-  app.use(base, gate('cobros', /^\/sales\/[^/]+\/charge(\/|$)/), paymentRoutes(ctx));
+  app.use(base, gate('cobros', /^(\/sales\/[^/]+\/charge(\/|$)|\/charges(\/|$))/), paymentRoutes(ctx));
   app.use(base, gate('clientes', /^(\/clients(\/|$)|\/sales\/[^/]+\/(fiado|abonos)(\/|$))/), clientRoutes(ctx));
   app.use(base, gate('ventas', /^\/sales(\/|$)/), salesRoutes(ctx));
   app.use(base, gate('gastos', /^\/expenses(\/|$)/), expenseRoutes(ctx));

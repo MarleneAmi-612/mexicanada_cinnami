@@ -116,4 +116,21 @@ describe('Cobro libre (monto y concepto, sin productos)', () => {
     const bad = await agent.post(`/workspaces/${ws}/sales`).send({ items: [{ productId: p.id, qty: 1 }], extra: { amountCents: 0 } });
     expect(bad.status).toBe(400);
   });
+
+  it('el concepto que ve el cliente en su banco describe la venta (≤40 caracteres)', async () => {
+    const { app, sim } = await makeApp();
+    const { agent, ws } = await readyWorkspace(app);
+    const p = (await agent.post(`/workspaces/${ws}/products`).send({ name: 'Refresco', priceCents: 2500, stock: 10 })).body.product as { id: string };
+    await agent.post(`/workspaces/${ws}/charges`).send({ items: [{ productId: p.id, qty: 2 }], amountCents: 12000, concept: 'Combo nuevo' });
+    const concepts = [...sim.qrs.values()].map((q) => q.concept);
+    expect(concepts[0]).toBe('2 Refresco, Combo nuevo');
+
+    const a = (await agent.post(`/workspaces/${ws}/products`).send({ name: 'Orden de Tacos al Pastor con piña', priceCents: 7500, stock: 10 })).body.product as { id: string };
+    const b = (await agent.post(`/workspaces/${ws}/products`).send({ name: 'Agua Fresca de Horchata grande', priceCents: 3000, stock: 10 })).body.product as { id: string };
+    const r2 = await agent.post(`/workspaces/${ws}/charges`).send({ items: [{ productId: a.id, qty: 1 }, { productId: b.id, qty: 1 }] });
+    expect(r2.status).toBe(201);
+    const long = [...sim.qrs.values()][1]!.concept;
+    expect(long.length).toBeLessThanOrEqual(40);
+    expect(long.startsWith('Orden de Tacos al Pastor')).toBe(true);
+  });
 });

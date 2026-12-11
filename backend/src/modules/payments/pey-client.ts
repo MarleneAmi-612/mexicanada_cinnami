@@ -105,7 +105,7 @@ export class HttpPeyClient implements PeyClient {
  * del hackatón: en la entrega se usa HttpPeyClient con producción.
  */
 export class SimulatedPeyClient implements PeyClient {
-  readonly qrs = new Map<string, { amountPesos: number; numRef: string; metadata: Record<string, string>; paid: PeyTransaction[] }>();
+  readonly qrs = new Map<string, { amountPesos: number; numRef: string; concept: string; metadata: Record<string, string>; paid: PeyTransaction[] }>();
   /** Para pruebas: forzar el próximo createQr a fallar. */
   failNext: PeyError | null = null;
 
@@ -116,7 +116,7 @@ export class SimulatedPeyClient implements PeyClient {
       throw e;
     }
     const id = randomBytes(5).toString('hex');
-    this.qrs.set(id, { amountPesos: input.amountPesos, numRef: input.numRef, metadata: input.metadata, paid: [] });
+    this.qrs.set(id, { amountPesos: input.amountPesos, numRef: input.numRef, concept: input.concept, metadata: input.metadata, paid: [] });
     return { id, qrString: `SIMULADO|${id}|${input.amountPesos.toFixed(2)}` };
   }
 

@@ -60,6 +60,23 @@ async function lockSale(q: Queryable, workspaceId: string, saleId: string): Prom
   return rows[0];
 }
 
+/** Concepto que ve el cliente en su app de banco: lo que se vendió (máx. 40 caracteres, límite de pey). */
+async function buildQrConcept(ctx: AppContext, saleId: string, numRef: number | string): Promise<string> {
+  const fallback = `Mexicanada ${numRef}`;
+  try {
+    const { rows } = await ctx.db.query<{ name: string; qty: number }>(
+      `SELECT name_snapshot AS name, qty FROM sale_items WHERE sale_id = $1 ORDER BY id`,
+      [saleId],
+    );
+    if (!rows.length) return fallback;
+    const text = rows.map((r) => (r.qty > 1 ? `${r.qty} ${r.name}` : r.name)).join(', ').replace(/\s+/g, ' ').trim();
+    if (!text) return fallback;
+    return text.length > 40 ? `${text.slice(0, 39).trimEnd()}…` : text;
+  } catch {
+    return fallback;
+  }
+}
+
 /** Genera el cobro CoDi de una venta. Idempotente: si ya hay un cobro vivo, lo devuelve. */
 export async function createCharge(ctx: AppContext, p: { workspaceId: string; saleId: string; userId: string }): Promise<ChargeView> {
   // Si el cobro anterior ya venció, primero lo reconciliamos (puede que sí se haya pagado).
@@ -102,9 +119,10 @@ export async function createCharge(ctx: AppContext, p: { workspaceId: string; sa
 
   // Paso 2: llamar a pey (fuera de la transacción).
   try {
+    const concept = await buildQrConcept(ctx, attempt.sale_id, attempt.num_ref);
     const qr = await ctx.pey.createQr({
       amountPesos: centsToPesos(attempt.amount_cents),
-      concept: `Mexicanada ${attempt.num_ref}`,
+      concept,
       numRef: String(attempt.num_ref),
       expirationSeconds: ctx.env.PEY_QR_EXPIRATION_SECONDS,
       metadata: { saleId: attempt.sale_id, workspaceId: attempt.workspace_id },

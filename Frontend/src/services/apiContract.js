@@ -50,12 +50,42 @@ export const WIDGET_KEYS_MAP = {
     iconName: 'TrendingUp',
     accentColor: '#a6160b',
   },
+  clientes: {
+    uiId: 'clients_credit',
+    backendKey: 'clientes',
+    title: 'Clientes y fiado',
+    subtitle: 'Anota a tus clientes de confianza, fía y registra sus abonos.',
+    badgeText: 'Libreta de fiado',
+    iconName: 'Users',
+    accentColor: '#163a96',
+  },
+  gastos: {
+    uiId: 'expenses_tracker',
+    backendKey: 'gastos',
+    title: 'Gastos del negocio',
+    subtitle: 'Anota lo que gastas y sabe cuánto te queda de verdad.',
+    badgeText: 'Control de gastos',
+    iconName: 'Receipt',
+    accentColor: '#a6160b',
+  },
+  corte: {
+    uiId: 'cash_cut',
+    backendKey: 'corte',
+    title: 'Corte de caja',
+    subtitle: 'Cierra el día y revisa si el efectivo de la caja cuadra.',
+    badgeText: 'Caja al día',
+    iconName: 'Calculator',
+    accentColor: '#094909',
+  },
 };
 
 /**
  * Orden de presentación garantizado para la UI cuando se iteran los widgets.
  */
-export const ORDERED_BACKEND_KEYS = ['ventas', 'inventario', 'cobros', 'resumen'];
+export const ORDERED_BACKEND_KEYS = ['ventas', 'inventario', 'cobros', 'resumen', 'clientes', 'gastos', 'corte'];
+
+/** Módulos que no vienen activados por defecto en una propuesta de muestra. */
+const OPTIONAL_BACKEND_KEYS = new Set(['clientes', 'gastos', 'corte']);
 
 /**
  * // [EDITABLE - CONTRATO BACKEND]: Modificar aquí si cambia la estructura JSON de Node.js.
@@ -109,7 +139,7 @@ export function adaptAIWidgetsResponse(rawBackendResponse) {
       enabled:
         typeof backendWidgetConfig.enabled === 'boolean'
           ? backendWidgetConfig.enabled
-          : true,
+          : !OPTIONAL_BACKEND_KEYS.has(backendKey),
       aiReason:
         backendWidgetConfig.reason ||
         'Recomendado para agilizar la operación diaria de tu comercio.',
@@ -418,4 +448,7 @@ export const UI_WIDGET_IDS = {
   POS_SALES: WIDGET_KEYS_MAP.ventas.uiId,
   CODI_PAYMENTS: WIDGET_KEYS_MAP.cobros.uiId,
   DAILY_METRICS: WIDGET_KEYS_MAP.resumen.uiId,
+  CLIENTS: WIDGET_KEYS_MAP.clientes.uiId,
+  EXPENSES: WIDGET_KEYS_MAP.gastos.uiId,
+  CASH_CUT: WIDGET_KEYS_MAP.corte.uiId,
 };

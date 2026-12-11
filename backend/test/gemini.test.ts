@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
 import { buildRecommender } from '../src/modules/assistant/factory.js';
-import { FallbackRecommender, GeminiRecommender, parseModelJson } from '../src/modules/assistant/llm-recommender.js';
+import { FallbackRecommender, GeminiRecommender, GuardedRecommender, parseModelJson } from '../src/modules/assistant/llm-recommender.js';
 import { RulesRecommender } from '../src/modules/assistant/rules-recommender.js';
 import type { RecommendInput } from '../src/modules/assistant/recommender.js';
 import { WidgetRegistry } from '../src/modules/registry/registry.js';
@@ -108,5 +108,36 @@ describe('parseModelJson y selección del motor', () => {
 
     const a = buildRecommender(loadEnv({ ...base, ASSISTANT_MODE: 'llm', ANTHROPIC_API_KEY: 'k' }));
     expect(a.label).toContain('anthropic');
+  });
+});
+
+describe('GuardedRecommender: lo que la persona dice con todas sus letras no se pierde', () => {
+  const input = (text: string, history: string[] = []) => ({
+    text,
+    catalog: new WidgetRegistry().list().map((m) => ({ id: m.id, name: m.name, category: m.category, pitch: m.pitch, description: m.description, keywords: m.keywords })),
+    context: { workspaceKind: 'comercial' as const, installedIds: [], history },
+  });
+  const ai = (recs: { widgetId: string; reason: string }[], clarifying?: string) =>
+    ({ async recommend() { return { summary: 'ok', recommendations: recs, clarifyingQuestion: clarifying }; } });
+
+  it('si pide "cobrar" y la IA no lo recomendó, se agrega cobros', async () => {
+    const g = new GuardedRecommender(ai([{ widgetId: 'inventario', reason: 'Tus productos.' }]), new RulesRecommender());
+    const out = await g.recommend(input('vendo ropa y quiero cobrar'));
+    const ids = out.recommendations.map((r) => r.widgetId);
+    expect(ids).toContain('inventario');
+    expect(ids).toContain('cobros');
+  });
+
+  it('texto sin sentido no activa nada, aunque el historial tenga palabras clave', async () => {
+    const g = new GuardedRecommender(ai([], '¿Qué vendes?'), new RulesRecommender());
+    const out = await g.recommend(input('njfanuigsnigir', ['vendo tamales y quiero cobrar']));
+    expect(out.recommendations).toEqual([]);
+    expect(out.clarifyingQuestion).toBe('¿Qué vendes?');
+  });
+
+  it('si la IA falla, responden las reglas', async () => {
+    const boom = { async recommend(): Promise<never> { throw new Error('429'); } };
+    const out = await new GuardedRecommender(boom, new RulesRecommender()).recommend(input('quiero cobrar con QR'));
+    expect(out.recommendations.map((r) => r.widgetId)).toContain('cobros');
   });
 });

@@ -28,6 +28,7 @@ import SpotlightTour from './components/SpotlightTour';
 import WelcomeScreen from './components/WelcomeScreen';
 import WidgetProposalScreen from './components/WidgetProposalScreen';
 import { THEME_CONFIG } from './config/themeConfig';
+import { mockNoteCodiSale } from './services/mockModuleStore';
 import {
   backendKeyFromUiId,
   buildMockAIRecommendation,
@@ -81,6 +82,8 @@ export default function App() {
   const [activeWidgetIds, setActiveWidgetIds] = useState(DEFAULT_ALL_WIDGETS);
   const [products, setProducts] = useState(USE_MOCK ? THEME_CONFIG.initialData.products : []);
   const [cart, setCart] = useState({});
+  const cartRef = useRef({});
+  cartRef.current = cart;
   const [todayRevenue, setTodayRevenue] = useState(
     USE_MOCK ? THEME_CONFIG.initialData.todayRevenue : 0
   );
@@ -342,6 +345,31 @@ export default function App() {
     });
   };
 
+  /**
+   * Efectivo o fiado cerrados desde el mostrador. En modo real el servidor ya descontó el inventario
+   * y calculó los ingresos: solo se recarga el tablero. En demostración se actualiza en memoria.
+   */
+  const handleCounterSaleDone = useCallback(({ mode, total }) => {
+    const soldItems = Object.entries(cartRef.current)
+      .filter(([, quantity]) => quantity > 0);
+    setCart({});
+    if (!USE_MOCK) {
+      if (workspaceIdRef.current) {
+        loadLiveSnapshot(workspaceIdRef.current)
+          .then(applySnapshot)
+          .catch((error) => console.error('No se pudo actualizar el tablero.', error));
+      }
+      return;
+    }
+    if (mode === 'cash') setTodayRevenue((previous) => previous + Number(total || 0));
+    setProducts((previousProducts) =>
+      previousProducts.map((product) => {
+        const sold = soldItems.find(([id]) => id === product.id);
+        return sold ? { ...product, stock: Math.max(0, product.stock - sold[1]) } : product;
+      })
+    );
+  }, [applySnapshot]);
+
   const handlePaymentConfirmed = useCallback(({
     transactionId,
     saleId,
@@ -368,6 +396,7 @@ export default function App() {
 
     // 1. Sumar el monto al total cobrado hoy
     setTodayRevenue((prev) => prev + Number(amount || 0));
+    mockNoteCodiSale(amount);
 
     // 2. Descontar stock de los productos vendidos (mínimo 1 unidad por cada línea vendida)
     if (Array.isArray(items) && items.length > 0) {
@@ -481,6 +510,8 @@ export default function App() {
             onAdjustStock={handleAdjustStock}
             onAddProduct={handleAddProduct}
             onOpenCodiCharge={handleOpenCodiCharge}
+            onCounterSaleDone={handleCounterSaleDone}
+            getWorkspaceId={() => ensureLiveWorkspace(businessProfile)}
             onToggleWidget={handleToggleWidget}
             onUpdateBusinessProfile={handleUpdateBusinessProfile}
             onReplayTour={() => setIsTourOpen(true)}

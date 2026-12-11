@@ -124,3 +124,37 @@ export class FallbackRecommender implements Recommender {
     }
   }
 }
+
+/**
+ * La IA decide, pero lo que la persona dice con todas sus letras no se le puede escapar:
+ * si en SU MENSAJE aparece una palabra clave clara de un módulo ("cobrar", "inventario", "fiado"…)
+ * y la IA no lo recomendó, se agrega con la razón de las reglas. Solo mira el mensaje actual
+ * (no el historial), así que un texto sin sentido sigue sin activar nada.
+ * Si la IA falla, responden las reglas completas.
+ */
+export class GuardedRecommender implements Recommender {
+  constructor(
+    private readonly primary: Recommender,
+    private readonly rules: Recommender,
+    private readonly onError: (e: unknown) => void = () => undefined,
+  ) {}
+
+  async recommend(input: RecommendInput): Promise<RecommendOutput> {
+    let ai: RecommendOutput;
+    try {
+      ai = await this.primary.recommend(input);
+    } catch (e) {
+      this.onError(e);
+      return this.rules.recommend(input);
+    }
+    const literal = await this.rules.recommend({ ...input, context: { ...input.context, history: [] } });
+    const have = new Set(ai.recommendations.map((r) => r.widgetId));
+    const missing = literal.recommendations.filter((r) => !have.has(r.widgetId));
+    if (missing.length === 0) return ai;
+    return {
+      summary: ai.recommendations.length > 0 ? ai.summary : literal.summary,
+      recommendations: [...ai.recommendations, ...missing].slice(0, 10),
+      // Ya hay algo que proponer: la pregunta aclaratoria sobra.
+    };
+  }
+}

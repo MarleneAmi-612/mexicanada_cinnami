@@ -18,7 +18,9 @@
  */
 
 import {
+  Banknote,
   CheckCircle2,
+  HandCoins,
   HelpCircle,
   LayoutGrid,
   LogOut,
@@ -57,6 +59,10 @@ import {
   ModuleSettingsView,
   SalesHistoryView,
 } from './DashboardNavigation';
+import CashCutWidget from './CashCutWidget';
+import ClientsWidget from './ClientsWidget';
+import CounterPaymentModal from './CounterPaymentModal';
+import ExpensesWidget from './ExpensesWidget';
 import { useGlobalModal } from './GlobalModalProvider';
 
 const WIDGET_COLUMNS_STORAGE_KEY = 'mexicanada-demo-widget-columns';
@@ -199,6 +205,8 @@ export default function DashboardScreen({
   onAdjustStock,
   onAddProduct,
   onOpenCodiCharge,
+  onCounterSaleDone,
+  getWorkspaceId,
   onToggleWidget,
   onUpdateBusinessProfile,
   onReplayTour,
@@ -218,6 +226,9 @@ export default function DashboardScreen({
   const [extraLine, setExtraLine] = useState(null);
   const [isOpeningCodiCharge, setIsOpeningCodiCharge] = useState(false);
   const [codiChargeError, setCodiChargeError] = useState('');
+  // Cobro en efectivo o fiado de la cuenta actual ('cash' | 'fiado' | null) y versión de datos de los módulos.
+  const [counterPaymentMode, setCounterPaymentMode] = useState(null);
+  const [dataVersion, setDataVersion] = useState(0);
   const [widgetColumns, setWidgetColumns] = useState(() =>
     readWidgetColumns(activeWidgetIds)
   );
@@ -509,6 +520,21 @@ export default function DashboardScreen({
   const inventoryMeta = getWidgetMeta(UI_WIDGET_IDS.INVENTORY);
   const codiMeta = getWidgetMeta(UI_WIDGET_IDS.CODI_PAYMENTS);
   const metricsMeta = getWidgetMeta(UI_WIDGET_IDS.DAILY_METRICS);
+
+  // Cada pago (CoDi, efectivo o fiado) cambia lo que muestran Clientes, Gastos y Corte.
+  const transactionsCount = transactions.length;
+  const lastTransactionsCountRef = useRef(transactionsCount);
+  useEffect(() => {
+    if (lastTransactionsCountRef.current === transactionsCount) return;
+    lastTransactionsCountRef.current = transactionsCount;
+    setDataVersion((version) => version + 1);
+  }, [transactionsCount]);
+
+  const handleCounterPaymentDone = (outcome) => {
+    setExtraLine(null);
+    setDataVersion((version) => version + 1);
+    onCounterSaleDone?.(outcome);
+  };
 
   const renderWidgetCard = (widgetId) => {
     if (widgetId === UI_WIDGET_IDS.POS_SALES && salesMeta) {
@@ -802,7 +828,7 @@ export default function DashboardScreen({
                 type="number"
                 onPointerDown={(event) => event.stopPropagation()}
                 onTouchStart={(event) => event.stopPropagation()}
-                min="1"
+                min="0.01"
                 step="any"
                 value={customChargeAmount}
                 onChange={(event) => setCustomChargeAmount(event.target.value)}
@@ -917,6 +943,18 @@ export default function DashboardScreen({
           </div>
         </article>
       );
+    }
+
+    if (widgetId === UI_WIDGET_IDS.CLIENTS) {
+      return <ClientsWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} />;
+    }
+
+    if (widgetId === UI_WIDGET_IDS.EXPENSES) {
+      return <ExpensesWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} />;
+    }
+
+    if (widgetId === UI_WIDGET_IDS.CASH_CUT) {
+      return <CashCutWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} />;
     }
 
     return null;
@@ -1110,6 +1148,28 @@ export default function DashboardScreen({
                 {codiChargeError}
               </p>
             )}
+            {hasOrder && !isOpeningCodiCharge && (
+              <div className="mx-auto mb-2 flex max-w-5xl gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCounterPaymentMode('cash')}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#094909]/40 bg-[#fffdf9] px-3 font-ui text-sm font-bold text-[#094909] hover:bg-[#094909]/5"
+                >
+                  <Banknote className="h-4 w-4" aria-hidden="true" />
+                  <span>Cobrar en efectivo</span>
+                </button>
+                {isWidgetActive(UI_WIDGET_IDS.CLIENTS) && (
+                  <button
+                    type="button"
+                    onClick={() => setCounterPaymentMode('fiado')}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#163a96]/40 bg-[#fffdf9] px-3 font-ui text-sm font-bold text-[#163a96] hover:bg-[#163a96]/5"
+                  >
+                    <HandCoins className="h-4 w-4" aria-hidden="true" />
+                    <span>Fiar a un cliente</span>
+                  </button>
+                )}
+              </div>
+            )}
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <div className="min-w-0">
                 {hasOrder ? (
@@ -1169,6 +1229,19 @@ export default function DashboardScreen({
         )}
       </div>
 
+      {counterPaymentMode && (
+        <CounterPaymentModal
+          key={counterPaymentMode}
+          mode={counterPaymentMode}
+          total={chargeTotal}
+          items={cartItemsList}
+          extraAmount={extraAmount}
+          extraConcept={extraLine?.concept}
+          getWorkspaceId={getWorkspaceId}
+          onClose={() => setCounterPaymentMode(null)}
+          onDone={handleCounterPaymentDone}
+        />
+      )}
     </div>
   );
 }

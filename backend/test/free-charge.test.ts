@@ -98,4 +98,22 @@ describe('Cobro libre (monto y concepto, sin productos)', () => {
       expect(bad.status, JSON.stringify(body)).toBe(400);
     }
   });
+
+  it('la línea libre también se cobra en efectivo o a fiado junto con productos', async () => {
+    const { app } = await makeApp();
+    const { agent, ws } = await readyWorkspace(app);
+    const p = (await agent.post(`/workspaces/${ws}/products`).send({ name: 'Refresco', priceCents: 2500, stock: 10 })).body.product as { id: string };
+    await agent.post(`/workspaces/${ws}/proposals/none/approve`).send({}).catch(() => undefined);
+
+    const sale = (await agent.post(`/workspaces/${ws}/sales`).send({ items: [{ productId: p.id, qty: 2 }], extra: { amountCents: 12000, concept: 'Combo nuevo' } })).body.sale;
+    expect(sale.totalCents).toBe(17000);
+    const cash = await agent.post(`/workspaces/${ws}/sales/${sale.id}/pay-cash`).send({ receivedCents: 20000 });
+    expect(cash.status).toBe(200);
+    expect(cash.body.changeCents).toBe(3000);
+    const stock = (await agent.get(`/workspaces/${ws}/products`)).body.products.find((x: { id: string }) => x.id === p.id).stock;
+    expect(stock).toBe(8);
+
+    const bad = await agent.post(`/workspaces/${ws}/sales`).send({ items: [{ productId: p.id, qty: 1 }], extra: { amountCents: 0 } });
+    expect(bad.status).toBe(400);
+  });
 });

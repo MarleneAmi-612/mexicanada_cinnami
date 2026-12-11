@@ -9,6 +9,8 @@ import { createSale, payCash } from './service.js';
 const cashSchema = z.object({ receivedCents: z.number().int().min(1).max(100_000_00) });
 const createSchema = z.object({
   items: z.array(z.object({ productId: z.string().uuid(), qty: z.number().int().min(1).max(10_000) })).min(1).max(100),
+  /** Línea libre opcional (sin producto) que se cobra junto con los productos: efectivo, fiado o CoDi. */
+  extra: z.object({ amountCents: z.number().int().min(1).max(100_000_00), concept: z.string().trim().max(40).optional() }).optional(),
 });
 
 /** Módulo "ventas": arma la venta y calcula el total EN EL SERVIDOR con los precios guardados. */
@@ -25,7 +27,10 @@ export function salesRoutes(ctx: AppContext): Router {
     '/sales',
     h(async (req, res) => {
       const body = parse(createSchema, req.body);
-      const sale = await createSale(ctx, { workspaceId: wid(req), userId: req.user!.id, items: body.items });
+      const sale = await createSale(ctx, {
+        workspaceId: wid(req), userId: req.user!.id, items: body.items,
+        extra: body.extra ? { amountCents: body.extra.amountCents, concept: body.extra.concept ?? '' } : undefined,
+      });
       res.status(201).json({ sale });
     }),
   );

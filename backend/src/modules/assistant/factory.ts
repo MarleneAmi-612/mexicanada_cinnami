@@ -1,5 +1,5 @@
 import type { Env } from '../../config/env.js';
-import { FallbackRecommender, GeminiRecommender, LlmRecommender } from './llm-recommender.js';
+import { GeminiRecommender, GuardedRecommender, LlmRecommender } from './llm-recommender.js';
 import type { Recommender } from './recommender.js';
 import { RulesRecommender } from './rules-recommender.js';
 
@@ -31,7 +31,7 @@ export function buildRecommender(env: Env, onLlmError: (e: unknown) => void = ()
       : new LlmRecommender({ apiKey: key, model: env.ANTHROPIC_MODEL });
   const model = env.LLM_PROVIDER === 'gemini' ? env.GEMINI_MODEL : env.ANTHROPIC_MODEL;
   return {
-    recommender: new FallbackRecommender(primary, rules, onLlmError),
+    recommender: new GuardedRecommender(primary, rules, onLlmError),
     label: `${env.LLM_PROVIDER} (${model}) con reglas de respaldo`,
     warnings: [],
   };

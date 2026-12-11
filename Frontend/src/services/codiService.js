@@ -1,5 +1,19 @@
 import { THEME_CONFIG } from '../config/themeConfig';
 import {
+  mockChargeInCash,
+  mockChargeOnCredit,
+  mockCreateCashCut,
+  mockCreateClient,
+  mockCreateExpense,
+  mockFetchCashCuts,
+  mockFetchClientDebt,
+  mockFetchClients,
+  mockFetchExpenses,
+  mockPreviewCashCut,
+  mockRegisterAbono,
+  mockVoidExpense,
+} from './mockModuleStore';
+import {
   adaptAssistantReply,
   centsToPesos,
   formatCreateCustomChargeRequest,
@@ -126,6 +140,17 @@ export function buildDemoCredentials({ businessName, ownerName, pin } = {}) {
 
 /** Módulos mínimos que necesita el mostrador para vender y cobrar. */
 const REQUIRED_BACKEND_KEYS = ['ventas', 'inventario', 'cobros'];
+
+/** Frases con las que se le pide al asistente cada módulo cuando hay que instalarlo sin pasar por la propuesta. */
+const MODULE_PHRASES = {
+  ventas: 'Quiero ventas',
+  inventario: 'Quiero inventario',
+  cobros: 'Quiero cobros con CoDi',
+  resumen: 'Quiero un resumen de ingresos',
+  clientes: 'Quiero llevar a mis clientes con fiado y abonos',
+  gastos: 'Quiero anotar mis gastos',
+  corte: 'Quiero el corte de caja para cuadrar el efectivo',
+};
 const CATEGORY_STORAGE_KEY = 'mexicanada_product_categories';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MX_TIMEZONE = 'America/Mexico_City';
@@ -281,7 +306,7 @@ export async function ensureBackendModules(workspaceId, requiredKeys = REQUIRED_
 
   const reply = await requestJson(`${ws(workspaceId)}/assistant/messages`, {
     method: 'POST',
-    body: { text: 'Quiero ventas, inventario, cobros con CoDi y resumen de ingresos' },
+    body: { text: missing.map((key) => MODULE_PHRASES[key]).filter(Boolean).join(', ') },
   });
   const proposal = reply?.proposal;
   if (proposal) {
@@ -435,6 +460,33 @@ function makeMockCharge({ items, fallbackAmountMxn, businessName, concept }) {
   };
 }
 
+/** Traduce los artículos de la cuenta a productos del backend (por id, o por nombre si el id es local). */
+async function resolveBackendItems(workspaceId, items) {
+  let catalog = null;
+  const backendItems = [];
+  for (const item of items) {
+    if (UUID_PATTERN.test(String(item.id))) {
+      backendItems.push({ productId: item.id, qty: item.quantity });
+      continue;
+    }
+    // Productos con id local (catálogo de ejemplo): se buscan por nombre en el backend.
+    if (!catalog) {
+      catalog = workspaceCatalogs.get(workspaceId) || (await fetchWorkspaceProductCatalog(workspaceId));
+    }
+    const productId =
+      catalog.productIds.get(`id:${item.id}`) ||
+      catalog.productIds.get(`name:${normalizeProductKey(item.name)}`);
+    if (!productId) {
+      throw new Error(
+        `No se encontró "${item.name}" en el catálogo del backend. Sincroniza el producto antes de cobrarlo.`
+      );
+    }
+    backendItems.push({ productId, qty: item.quantity });
+  }
+  return backendItems;
+}
+
+
 export async function initiateCodiCharge({
   workspaceId,
   items = [],
@@ -457,27 +509,7 @@ export async function initiateCodiCharge({
   let chargeResponse;
 
   if (normalizedItems.length > 0) {
-    let catalog = null;
-    const backendItems = [];
-    for (const item of normalizedItems) {
-      if (UUID_PATTERN.test(String(item.id))) {
-        backendItems.push({ productId: item.id, qty: item.quantity });
-        continue;
-      }
-      // Productos con id local (catálogo de ejemplo): se buscan por nombre en el backend.
-      if (!catalog) {
-        catalog = workspaceCatalogs.get(workspaceId) || (await fetchWorkspaceProductCatalog(workspaceId));
-      }
-      const productId =
-        catalog.productIds.get(`id:${item.id}`) ||
-        catalog.productIds.get(`name:${normalizeProductKey(item.name)}`);
-      if (!productId) {
-        throw new Error(
-          `No se encontró "${item.name}" en el catálogo del backend. Sincroniza el producto antes de cobrarlo.`
-        );
-      }
-      backendItems.push({ productId, qty: item.quantity });
-    }
+    const backendItems = await resolveBackendItems(workspaceId, normalizedItems);
 
     if (Number(extraAmountMxn) > 0) {
       // Productos + monto libre (p. ej. un combo sin registrar): una sola venta y un solo QR.
@@ -584,4 +616,223 @@ export function pollCodiChargeStatus({ workspaceId, saleId, onUpdate, onError })
   void pollOnce();
   intervalId = setInterval(pollOnce, 2500);
   return stopPolling;
+}
+
+
+/* ------------------------------------------------------------------------------------------------
+ * Efectivo, fiado, clientes, gastos y corte de caja (módulos clientes / gastos / corte)
+ * ---------------------------------------------------------------------------------------------- */
+
+/** Instala en el servidor un módulo que se activó desde "Mis módulos" y aún no estaba instalado. */
+const pendingInstalls = new Map();
+export function installLiveModule(workspaceId, backendKey) {
+  if (USE_MOCK) return Promise.resolve();
+  // Varias tarjetas pueden pedir el mismo módulo a la vez: se instala una sola vez.
+  const key = `${workspaceId}:${backendKey}`;
+  if (!pendingInstalls.has(key)) {
+    const install = ensureBackendModules(workspaceId, [backendKey]).finally(() => pendingInstalls.delete(key));
+    pendingInstalls.set(key, install);
+  }
+  return pendingInstalls.get(key);
+}
+
+/** Crea una venta en el servidor con los artículos de la cuenta (+ un monto libre opcional). */
+async function createBackendSale(workspaceId, items, extraAmountMxn, extraConcept) {
+  const backendItems = await resolveBackendItems(workspaceId, items);
+  const body = { items: backendItems };
+  if (Number(extraAmountMxn) > 0) {
+    body.extra = {
+      amountCents: pesosToCents(extraAmountMxn),
+      concept: String(extraConcept || 'Cobro libre').trim().slice(0, 40),
+    };
+  }
+  const response = await requestJson(`${ws(workspaceId)}/sales`, { method: 'POST', body });
+  const sale = response?.sale || response;
+  if (!sale?.id) throw new Error('La respuesta de creación de venta no incluyó sale.id.');
+  return sale;
+}
+
+/** Cobro en efectivo: el servidor calcula el cambio; aquí solo se dice cuánto recibió el negocio. */
+export async function chargeInCash({ workspaceId, items, extraAmountMxn, extraConcept, receivedMxn }) {
+  if (USE_MOCK) return mockChargeInCash({ items, extraAmountMxn, receivedMxn });
+  const sale = await createBackendSale(workspaceId, items, extraAmountMxn, extraConcept);
+  const received = receivedMxn === undefined || receivedMxn === null || receivedMxn === ''
+    ? sale.totalCents
+    : pesosToCents(receivedMxn);
+  const paid = await requestJson(`${ws(workspaceId)}/sales/${encodeURIComponent(sale.id)}/pay-cash`, {
+    method: 'POST',
+    body: { receivedCents: received },
+  });
+  return {
+    saleId: sale.id,
+    totalMxn: centsToPesos(sale.totalCents),
+    changeMxn: centsToPesos(paid?.changeCents || 0),
+  };
+}
+
+/** Fiado: la mercancía sale ahora y queda como deuda del cliente hasta que abone. */
+export async function chargeOnCredit({ workspaceId, items, extraAmountMxn, extraConcept, clientId }) {
+  if (USE_MOCK) return mockChargeOnCredit({ items, extraAmountMxn, clientId });
+  const sale = await createBackendSale(workspaceId, items, extraAmountMxn, extraConcept);
+  const out = await requestJson(`${ws(workspaceId)}/sales/${encodeURIComponent(sale.id)}/fiado`, {
+    method: 'POST',
+    body: { clientId },
+  });
+  return {
+    saleId: sale.id,
+    totalMxn: centsToPesos(sale.totalCents),
+    owesMxn: centsToPesos(out?.client?.owesCents || 0),
+  };
+}
+
+const adaptClient = (client) => ({
+  id: client.id,
+  name: client.name,
+  phone: client.phone || '',
+  creditLimit: client.creditLimitCents === null || client.creditLimitCents === undefined
+    ? null
+    : centsToPesos(client.creditLimitCents),
+  owes: centsToPesos(client.owesCents || 0),
+  active: client.active !== false,
+});
+
+export async function fetchClients(workspaceId) {
+  if (USE_MOCK) return mockFetchClients();
+  const response = await requestJson(`${ws(workspaceId)}/clients`);
+  return (response?.clients || []).filter((client) => client.active !== false).map(adaptClient);
+}
+
+export async function createClient(workspaceId, { name, phone, creditLimit }) {
+  if (USE_MOCK) return mockCreateClient({ name, phone, creditLimit });
+  const body = { name: String(name).trim() };
+  if (String(phone || '').trim()) body.phone = String(phone).trim();
+  if (creditLimit !== undefined && creditLimit !== null && creditLimit !== '') {
+    body.creditLimitCents = pesosToCents(creditLimit);
+  }
+  const response = await requestJson(`${ws(workspaceId)}/clients`, { method: 'POST', body });
+  return adaptClient(response.client);
+}
+
+/** Ventas fiadas con saldo de un cliente, para registrar abonos. */
+export async function fetchClientDebt(workspaceId, clientId) {
+  if (USE_MOCK) return mockFetchClientDebt(clientId);
+  const response = await requestJson(`${ws(workspaceId)}/clients/${encodeURIComponent(clientId)}`);
+  return {
+    client: adaptClient(response.client),
+    openSales: (response.openSales || []).map((sale) => ({
+      saleId: sale.saleId,
+      total: centsToPesos(sale.totalCents),
+      paid: centsToPesos(sale.paidCents),
+      balance: centsToPesos(sale.balanceCents),
+      creditedAt: sale.creditedAt,
+    })),
+  };
+}
+
+/** Abono a una venta fiada. El requestId evita que un reintento se registre dos veces. */
+export async function registerClientAbono(workspaceId, saleId, amountMxn) {
+  if (USE_MOCK) return mockRegisterAbono(saleId, amountMxn);
+  const requestId = (globalThis.crypto?.randomUUID?.() || undefined);
+  const response = await requestJson(`${ws(workspaceId)}/sales/${encodeURIComponent(saleId)}/abonos`, {
+    method: 'POST',
+    body: { amountCents: pesosToCents(amountMxn), ...(requestId ? { requestId } : {}) },
+  });
+  return {
+    status: response?.sale?.status,
+    balance: centsToPesos(response?.sale?.balanceCents || 0),
+  };
+}
+
+const adaptExpense = (expense) => ({
+  id: expense.id,
+  concept: expense.concept,
+  category: expense.category || '',
+  amount: centsToPesos(expense.amountCents),
+  method: expense.method,
+  spentOn: expense.spentOn,
+  voided: Boolean(expense.voidedAt),
+});
+
+export async function fetchExpenses(workspaceId, { from, to } = {}) {
+  if (USE_MOCK) return mockFetchExpenses();
+  const query = new URLSearchParams();
+  if (from) query.set('from', from);
+  if (to) query.set('to', to);
+  const suffix = query.toString() ? `?${query}` : '';
+  const response = await requestJson(`${ws(workspaceId)}/expenses${suffix}`);
+  return {
+    expenses: (response?.expenses || []).map(adaptExpense),
+    total: centsToPesos(response?.totals?.totalCents || 0),
+    cashTotal: centsToPesos(response?.totals?.cashCents || 0),
+  };
+}
+
+export async function createExpense(workspaceId, { concept, amount, method, category }) {
+  if (USE_MOCK) return mockCreateExpense({ concept, amount, method, category });
+  const body = {
+    concept: String(concept).trim(),
+    amountCents: pesosToCents(amount),
+    method: method === 'other' ? 'other' : 'cash',
+  };
+  if (String(category || '').trim()) body.category = String(category).trim();
+  const response = await requestJson(`${ws(workspaceId)}/expenses`, { method: 'POST', body });
+  return adaptExpense(response.expense);
+}
+
+export async function voidExpense(workspaceId, expenseId, reason) {
+  if (USE_MOCK) return mockVoidExpense(expenseId);
+  const response = await requestJson(`${ws(workspaceId)}/expenses/${encodeURIComponent(expenseId)}/void`, {
+    method: 'POST',
+    body: { reason },
+  });
+  return adaptExpense(response.expense);
+}
+
+const adaptBreakdown = (breakdown = {}) =>
+  Object.fromEntries(
+    ['cashSales', 'abonos', 'cashExpenses', 'codiSales', 'fiadoGiven'].map((key) => [
+      key,
+      { count: breakdown[key]?.count || 0, total: centsToPesos(breakdown[key]?.totalCents || 0) },
+    ])
+  );
+
+export async function previewCashCut(workspaceId, openingMxn) {
+  if (USE_MOCK) return mockPreviewCashCut(openingMxn);
+  const opening = pesosToCents(openingMxn || 0);
+  const response = await requestJson(`${ws(workspaceId)}/cash-cuts/preview?openingCents=${opening}`);
+  return {
+    day: response.day,
+    opening: centsToPesos(response.openingCents),
+    expected: centsToPesos(response.expectedCents),
+    breakdown: adaptBreakdown(response.breakdown),
+  };
+}
+
+export async function createCashCut(workspaceId, { openingMxn, countedMxn, note }) {
+  if (USE_MOCK) return mockCreateCashCut({ openingMxn, countedMxn });
+  const body = { openingCents: pesosToCents(openingMxn || 0), countedCents: pesosToCents(countedMxn) };
+  if (String(note || '').trim()) body.note = String(note).trim();
+  const response = await requestJson(`${ws(workspaceId)}/cash-cuts`, { method: 'POST', body });
+  const cut = response.cut;
+  return {
+    id: cut.id,
+    day: cut.day,
+    expected: centsToPesos(cut.expectedCents),
+    counted: centsToPesos(cut.countedCents),
+    difference: centsToPesos(cut.differenceCents),
+    result: cut.result,
+  };
+}
+
+export async function fetchCashCuts(workspaceId) {
+  if (USE_MOCK) return mockFetchCashCuts();
+  const response = await requestJson(`${ws(workspaceId)}/cash-cuts`);
+  return (response?.cuts || []).map((cut) => ({
+    id: cut.id,
+    day: cut.day,
+    expected: centsToPesos(cut.expectedCents),
+    counted: centsToPesos(cut.countedCents),
+    difference: centsToPesos(cut.differenceCents),
+    result: cut.result,
+  }));
 }

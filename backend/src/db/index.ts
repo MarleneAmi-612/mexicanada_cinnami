@@ -16,7 +16,11 @@ export interface Db extends Queryable {
 }
 
 export function createPgDb(connectionString: string): Db {
-  const pool = new pg.Pool({ connectionString, max: 10 });
+  // Bases serverless (Neon) cierran las conexiones ociosas y se "despiertan" en el primer acceso:
+  // se sueltan las conexiones inactivas pronto, se da margen al arranque en frío y un error en una
+  // conexión ociosa se registra en vez de tumbar el proceso.
+  const pool = new pg.Pool({ connectionString, max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 20_000 });
+  pool.on('error', (e) => console.error('Conexión ociosa a la base de datos cerrada:', e.message));
   return {
     async query<T>(sql: string, params?: unknown[]) {
       const r = await pool.query(sql, params as unknown[]);

@@ -44,6 +44,8 @@ export default function WidgetProposalScreen({
   const enabledWidgets = proposalWidgets.filter((widget) => widget.enabled);
   const inactiveWidgets = proposalWidgets.filter((widget) => !widget.enabled);
   const displayedWidgets = [...enabledWidgets, ...inactiveWidgets];
+  // La IA no entendió el mensaje: no hay módulos que aprobar hasta que la persona lo cuente mejor.
+  const needsMoreInfo = Boolean(aiProposal?.needsMoreInfo);
   const pin = String(businessProfile.pin || '');
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export default function WidgetProposalScreen({
   };
 
   const handleConfirm = async () => {
-    if (isApproving || isLoadingProposal) return;
+    if (isApproving || isLoadingProposal || needsMoreInfo) return;
     setIsApproving(true);
     setApproveError('');
     try {
@@ -201,7 +203,9 @@ export default function WidgetProposalScreen({
                 <span className="self-end font-ui text-xs text-[#8A786D]">
                   {isLoadingProposal
                     ? 'Pensando…'
-                    : `${enabledWidgets.length} de ${proposalWidgets.length} activos`}
+                    : needsMoreInfo
+                      ? 'Falta un poco más de información'
+                      : `${enabledWidgets.length} de ${proposalWidgets.length} activos`}
                 </span>
               </div>
               {isLoadingProposal && (
@@ -214,7 +218,21 @@ export default function WidgetProposalScreen({
                   {recommendationNotice}
                 </p>
               )}
-              <ol className="divide-y divide-[#2C221E]/10">
+              {needsMoreInfo && (
+                <div role="status" className="rounded-2xl border border-[#E5D0B4] bg-[#FFF8EE] p-4">
+                  <p className="font-editorial text-base leading-relaxed text-[#2C221E]">
+                    {aiProposal.clarifyingQuestion}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onEditField(4)}
+                    className="mt-3 min-h-11 rounded-xl bg-[#1B3687] px-4 font-ui text-sm font-bold text-white"
+                  >
+                    Contarlo de nuevo
+                  </button>
+                </div>
+              )}
+              <ol className={`divide-y divide-[#2C221E]/10 ${needsMoreInfo ? 'hidden' : ''}`}>
                 {displayedWidgets.map((widget) => {
                   const isEnabled = widget.enabled;
 
@@ -243,7 +261,7 @@ export default function WidgetProposalScreen({
                   );
                 })}
               </ol>
-              {inactiveWidgets.length > 0 && (
+              {!needsMoreInfo && inactiveWidgets.length > 0 && (
                 <p className="mt-2 font-editorial text-sm leading-relaxed text-[#8A786D]">
                   Disponible para activar después:{' '}
                   {inactiveWidgets.map((widget) => widget.title).join(', ')}.
@@ -254,7 +272,7 @@ export default function WidgetProposalScreen({
             <button
               type="button"
               onClick={handleConfirm}
-              disabled={isLoadingProposal || isApproving}
+              disabled={isLoadingProposal || isApproving || needsMoreInfo}
               className="mt-6 flex disabled:cursor-wait disabled:opacity-60 min-h-14 w-full max-w-[220px] self-center items-center justify-center rounded-2xl bg-[#1B3687] px-5 py-3 font-editorial text-lg font-bold text-white shadow-md shadow-[#1B3687]/15 transition-colors hover:bg-[#152b6b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3687] active:scale-[0.99] sm:text-xl"
             >
               <span>{isApproving ? 'Preparando…' : 'Confirmar'}</span>

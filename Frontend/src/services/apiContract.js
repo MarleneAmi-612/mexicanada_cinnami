@@ -140,7 +140,7 @@ export function adaptAssistantReply(reply, installedBackendKeys = new Set()) {
   const proposal = reply?.proposal || null;
   const offered = new Map((proposal?.items || []).map((item) => [item.widgetId, item]));
 
-  let widgets = ORDERED_BACKEND_KEYS.map((backendKey) => {
+  const widgets = ORDERED_BACKEND_KEYS.map((backendKey) => {
     const dictionaryEntry = WIDGET_KEYS_MAP[backendKey];
     const item = offered.get(backendKey);
     return {
@@ -156,15 +156,21 @@ export function adaptAssistantReply(reply, installedBackendKeys = new Set()) {
     };
   });
 
-  if (!widgets.some((widget) => widget.enabled)) {
-    widgets = widgets.map((widget) => ({ ...widget, enabled: true }));
-  }
+  // Si la IA no entendió o no hay nada que recomendar, NO se activa nada por su cuenta:
+  // se le pide a la persona que cuente mejor qué necesita.
+  const needsMoreInfo = !widgets.some((widget) => widget.enabled);
 
   return {
     summary:
       proposal?.summary ||
       reply?.reply ||
       'Configuración sugerida para iniciar cobros rápidos desde el primer día.',
+    needsMoreInfo,
+    clarifyingQuestion: needsMoreInfo
+      ? reply?.clarifyingQuestion ||
+        reply?.reply ||
+        '¿Qué vendes o qué te gustaría controlar? Por ejemplo: "vendo tamales y quiero cobrar con QR".'
+      : '',
     widgets,
     proposalId: proposal?.id || null,
     /** Módulos que la propuesta ofrece de verdad (solo esos se pueden aprobar en ella). */

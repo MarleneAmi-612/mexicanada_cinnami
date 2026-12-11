@@ -214,6 +214,8 @@ export default function DashboardScreen({
   const [newStock, setNewStock] = useState('10');
   const [customChargeAmount, setCustomChargeAmount] = useState('');
   const [customChargeConcept, setCustomChargeConcept] = useState('');
+  // Monto libre que se suma a la cuenta actual (p. ej. un combo aún no registrado) y se cobra junto con los productos.
+  const [extraLine, setExtraLine] = useState(null);
   const [isOpeningCodiCharge, setIsOpeningCodiCharge] = useState(false);
   const [codiChargeError, setCodiChargeError] = useState('');
   const [widgetColumns, setWidgetColumns] = useState(() =>
@@ -388,6 +390,16 @@ export default function DashboardScreen({
 
   const cartItemCount = cartItemsList.reduce((acc, item) => acc + item.quantity, 0);
   const cartTotal = cartItemsList.reduce((acc, item) => acc + item.subtotal, 0);
+  const extraAmount = extraLine?.amount || 0;
+  const chargeTotal = cartTotal + extraAmount;
+  const hasOrder = cartItemCount > 0 || extraAmount > 0;
+
+  // Al confirmarse un pago nuevo, la cuenta ya se cobró: el monto libre pendiente se descarta.
+  const confirmedTransactionsRef = useRef(transactions.length);
+  useEffect(() => {
+    if (transactions.length > confirmedTransactionsRef.current) setExtraLine(null);
+    confirmedTransactionsRef.current = transactions.length;
+  }, [transactions.length]);
 
   // Obtenemos metadatos de widgets activos desde el contrato sin usar llaves crudas en duro
   const getWidgetMeta = (targetUiId) => {
@@ -430,6 +442,14 @@ export default function DashboardScreen({
     } finally {
       setIsOpeningCodiCharge(false);
     }
+  };
+
+  const handleAddExtraToOrder = () => {
+    const parsed = Number(customChargeAmount);
+    if (Number.isNaN(parsed) || parsed <= 0) return;
+    setExtraLine({ amount: parsed, concept: customChargeConcept.trim() || 'Cobro libre' });
+    setCustomChargeAmount('');
+    setCustomChargeConcept('');
   };
 
   const handleCustomCodiSubmit = async (e) => {
@@ -475,7 +495,10 @@ export default function DashboardScreen({
       cancelLabel: 'Conservar cuenta',
       tone: 'danger',
     });
-    if (confirmed) onClearCart();
+    if (confirmed) {
+      onClearCart();
+      setExtraLine(null);
+    }
   };
 
   // Métricas derivadas para el widget de resumen
@@ -650,10 +673,11 @@ export default function DashboardScreen({
             })}
           </div>
 
-          {cartItemCount > 0 && (
+          {hasOrder && (
             <div className="mt-4 flex items-center justify-between border-t border-[#E5D0B4] pt-3">
               <span className="font-ui text-xs text-[#6A5B53]">
                 {cartItemCount} {cartItemCount === 1 ? 'artículo en cuenta' : 'artículos en cuenta'}
+                {extraAmount > 0 ? ` + ${extraLine.concept} $${formatMxn(extraAmount)}` : ''}
               </span>
               <button
                 type="button"
@@ -795,6 +819,21 @@ export default function DashboardScreen({
                 className="min-h-[44px] w-full rounded-xl border border-[#E5D0B4] bg-[#fff8ee]/40 px-3.5 font-ui text-sm text-[#2C221E] focus:border-[#163a96] focus:outline-none"
               />
             </div>
+            <button
+              type="button"
+              onPointerDown={(event) => event.stopPropagation()}
+              onTouchStart={(event) => event.stopPropagation()}
+              onClick={handleAddExtraToOrder}
+              disabled={
+                isOpeningCodiCharge ||
+                !customChargeAmount ||
+                Number(customChargeAmount) <= 0
+              }
+              className="min-h-[44px] w-full rounded-xl border px-4 font-ui text-sm font-bold disabled:opacity-40"
+              style={{ borderColor: colors.primary, color: colors.primary }}
+            >
+              {cartItemCount > 0 ? 'Sumar a la cuenta actual' : 'Agregar a la cuenta (con otros productos)'}
+            </button>
             <button
               type="submit"
               onPointerDown={(event) => event.stopPropagation()}
@@ -1073,13 +1112,27 @@ export default function DashboardScreen({
             )}
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
               <div className="min-w-0">
-                {cartItemCount > 0 ? (
+                {hasOrder ? (
                   <>
                     <p className="font-ui text-xs tabular-nums text-[#6A5B53]">
                       Pedido actual · {cartItemCount} {cartItemCount === 1 ? 'artículo' : 'artículos'}
+                      {extraAmount > 0 && (
+                        <>
+                          {' + '}
+                          <span className="font-bold">{extraLine.concept} ${formatMxn(extraAmount)}</span>{' '}
+                          <button
+                            type="button"
+                            onClick={() => setExtraLine(null)}
+                            aria-label="Quitar el monto libre de la cuenta"
+                            className="font-bold text-[#a6160b]"
+                          >
+                            ✕
+                          </button>
+                        </>
+                      )}
                     </p>
                     <p className="font-ui text-xl font-bold tabular-nums text-[#2C221E]">
-                      ${formatMxn(cartTotal)} MXN
+                      ${formatMxn(chargeTotal)} MXN
                     </p>
                   </>
                 ) : (
@@ -1090,11 +1143,13 @@ export default function DashboardScreen({
               </div>
               <button
                 type="button"
-                disabled={cartTotal <= 0 || isOpeningCodiCharge}
+                disabled={chargeTotal <= 0 || isOpeningCodiCharge}
                 onClick={() =>
                   requestCodiCharge({
-                    totalAmount: cartTotal,
+                    totalAmount: chargeTotal,
                     items: cartItemsList,
+                    extraAmount,
+                    customConcept: extraAmount > 0 ? extraLine.concept : undefined,
                   })
                 }
                 className="min-h-12 shrink-0 rounded-2xl px-5 py-2.5 font-ui text-base font-bold text-white shadow-sm transition-transform active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 sm:px-7 sm:text-lg"
@@ -1104,7 +1159,7 @@ export default function DashboardScreen({
                   ? 'Preparando cobro...'
                   : (
                     <>
-                      {copy.dashboard.checkoutCtaPrefix} ${formatMxn(cartTotal)}{' '}
+                      {copy.dashboard.checkoutCtaPrefix} ${formatMxn(chargeTotal)}{' '}
                       {copy.dashboard.checkoutCtaSuffix}
                     </>
                   )}

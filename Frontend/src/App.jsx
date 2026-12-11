@@ -311,13 +311,14 @@ export default function App() {
     setProducts((prev) => [newProduct, ...prev]);
   };
 
-  const handleOpenCodiCharge = async ({ totalAmount, items, customConcept }) => {
+  const handleOpenCodiCharge = async ({ totalAmount, items, customConcept, extraAmount }) => {
     const activeWorkspaceId = await ensureLiveWorkspace(businessProfile);
 
     const charge = await initiateCodiCharge({
       workspaceId: activeWorkspaceId,
       items: items || [],
       fallbackAmountMxn: totalAmount,
+      extraAmountMxn: extraAmount,
       concept: customConcept,
       businessName: businessProfile.businessName,
     });

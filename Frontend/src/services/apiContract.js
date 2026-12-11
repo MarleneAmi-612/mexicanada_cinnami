@@ -258,8 +258,10 @@ export function formatCreateSaleRequest(items = []) {
  * Cuerpo de POST /workspaces/:workspaceId/charges (cobro libre, sin productos).
  * El backend recibe el monto en centavos y un concepto de hasta 40 caracteres.
  */
-export function formatCreateCustomChargeRequest({ amountMxn, concept }) {
-  const body = { amountCents: pesosToCents(amountMxn) };
+export function formatCreateCustomChargeRequest({ amountMxn, concept, items }) {
+  const body = {};
+  if (amountMxn !== undefined && amountMxn !== null) body.amountCents = pesosToCents(amountMxn);
+  if (Array.isArray(items) && items.length > 0) body.items = items;
   const cleanConcept = String(concept || '').trim().slice(0, 40);
   if (cleanConcept) body.concept = cleanConcept;
   return body;

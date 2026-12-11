@@ -439,6 +439,7 @@ export async function initiateCodiCharge({
   workspaceId,
   items = [],
   fallbackAmountMxn,
+  extraAmountMxn,
   concept,
   businessName,
 }) {
@@ -478,17 +479,30 @@ export async function initiateCodiCharge({
       backendItems.push({ productId, qty: item.quantity });
     }
 
-    const createdSaleResponse = await requestJson(`${base}/sales`, {
-      method: 'POST',
-      body: formatCreateSaleRequest(backendItems),
-    });
-    createdSale = createdSaleResponse?.sale || createdSaleResponse;
-    if (!createdSale?.id) {
-      throw new Error('La respuesta de creación de venta no incluyó sale.id.');
+    if (Number(extraAmountMxn) > 0) {
+      // Productos + monto libre (p. ej. un combo sin registrar): una sola venta y un solo QR.
+      chargeResponse = await requestJson(`${base}/charges`, {
+        method: 'POST',
+        body: formatCreateCustomChargeRequest({
+          amountMxn: extraAmountMxn,
+          concept: concept || 'Cobro libre',
+          items: backendItems,
+        }),
+      });
+      createdSale = chargeResponse?.sale;
+    } else {
+      const createdSaleResponse = await requestJson(`${base}/sales`, {
+        method: 'POST',
+        body: formatCreateSaleRequest(backendItems),
+      });
+      createdSale = createdSaleResponse?.sale || createdSaleResponse;
+      if (!createdSale?.id) {
+        throw new Error('La respuesta de creación de venta no incluyó sale.id.');
+      }
+      chargeResponse = await requestJson(`${base}/sales/${encodeURIComponent(createdSale.id)}/charge`, {
+        method: 'POST',
+      });
     }
-    chargeResponse = await requestJson(`${base}/sales/${encodeURIComponent(createdSale.id)}/charge`, {
-      method: 'POST',
-    });
   } else {
     if (!Number.isFinite(Number(fallbackAmountMxn)) || Number(fallbackAmountMxn) <= 0) {
       throw new Error('El monto del cobro libre debe ser mayor que cero.');

@@ -53,4 +53,49 @@ describe('Cobro libre (monto y concepto, sin productos)', () => {
     const r = await agent.post(`/workspaces/${ws}/charges`).send({ amountCents: 500 });
     expect(r.body.error.code).toBe('widget_not_active');
   });
+
+  it('junta productos del inventario y un monto libre en UNA cuenta, con un solo QR', async () => {
+    const { app } = await makeApp();
+    const { agent, ws } = await readyWorkspace(app);
+    const p = (await agent.post(`/workspaces/${ws}/products`).send({ name: 'Refresco', priceCents: 2500, stock: 10 })).body.product as { id: string; priceCents: number; stock: number };
+
+    const r = await agent.post(`/workspaces/${ws}/charges`).send({
+      items: [{ productId: p.id, qty: 2 }], amountCents: 12000, concept: 'Combo nuevo',
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.charge.amountCents).toBe(p.priceCents * 2 + 12000);
+    const saleId = r.body.sale.id as string;
+
+    const sim = await agent.post(`/workspaces/${ws}/dev/simulate-payment`).send({ saleId });
+    expect(sim.body.result.outcome).toBe('applied');
+    const detail = (await agent.get(`/workspaces/${ws}/sales/${saleId}`)).body;
+    expect(detail.sale.status).toBe('paid');
+    expect(detail.items).toHaveLength(2);
+    expect(detail.items).toContainEqual({ productId: null, name: 'Combo nuevo', unitPriceCents: 12000, qty: 1 });
+
+    // Solo baja el inventario del producto real, no de la línea libre.
+    const after = (await agent.get(`/workspaces/${ws}/products`)).body.products as { id: string; stock: number }[];
+    expect(after.find((x) => x.id === p.id)!.stock).toBe(p.stock - 2);
+
+    const recent = (await agent.get(`/workspaces/${ws}/charges/recent`)).body.payments;
+    expect(recent[0].description).toContain('Combo nuevo');
+  });
+
+  it('solo productos (sin monto) también funciona, y rechaza productos ajenos o inválidos', async () => {
+    const { app } = await makeApp();
+    const { agent, ws } = await readyWorkspace(app);
+    const p = (await agent.post(`/workspaces/${ws}/products`).send({ name: 'Refresco', priceCents: 2500, stock: 10 })).body.product as { id: string; priceCents: number };
+    const ok = await agent.post(`/workspaces/${ws}/charges`).send({ items: [{ productId: p.id, qty: 1 }] });
+    expect(ok.status).toBe(201);
+    expect(ok.body.charge.amountCents).toBe(p.priceCents);
+    for (const body of [
+      { items: [{ productId: '00000000-0000-0000-0000-000000000000', qty: 1 }] },
+      { items: [{ productId: 'no-es-uuid', qty: 1 }] },
+      { items: [{ productId: p.id, qty: 0 }] },
+      { items: [] },
+    ]) {
+      const bad = await agent.post(`/workspaces/${ws}/charges`).send(body);
+      expect(bad.status, JSON.stringify(body)).toBe(400);
+    }
+  });
 });

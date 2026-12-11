@@ -16,8 +16,13 @@ const UUID = /^[0-9a-f-]{36}$/i;
 
 export async function createSale(
   ctx: AppContext,
-  p: { workspaceId: string; userId: string; items: { productId: string; qty: number }[] },
+  p: {
+    workspaceId: string; userId: string; items: { productId: string; qty: number }[];
+    /** Línea libre opcional (sin producto) que se cobra junto con los productos: p. ej. un combo aún no registrado. */
+    extra?: { amountCents: number; concept: string };
+  },
 ): Promise<{ id: string; status: 'draft'; totalCents: number }> {
+  if (p.extra && (!Number.isInteger(p.extra.amountCents) || p.extra.amountCents < 1)) throw badRequest('El monto libre debe ser mayor a $0');
   // Una misma línea repetida se junta.
   const qty = new Map<string, number>();
   for (const i of p.items) qty.set(i.productId, (qty.get(i.productId) ?? 0) + i.qty);
@@ -41,6 +46,7 @@ export async function createSale(
 
     let total = 0;
     for (const x of products) total += x.price_cents * qty.get(x.id)!;
+    if (p.extra) total += p.extra.amountCents;
     const ins = await q.query<{ id: string }>(
       `INSERT INTO sales (workspace_id, status, total_cents, created_by) VALUES ($1, 'draft', $2, $3) RETURNING id`,
       [p.workspaceId, total, p.userId],
@@ -52,7 +58,13 @@ export async function createSale(
         [saleId, x.id, x.name, x.price_cents, qty.get(x.id)],
       );
     }
-    await audit(q, { workspaceId: p.workspaceId, actorUserId: p.userId, actorKind: 'user', action: 'sale.created', entity: 'sale', entityId: saleId, details: { totalCents: total } });
+    if (p.extra) {
+      await q.query(
+        `INSERT INTO sale_items (sale_id, product_id, name_snapshot, unit_price_cents, qty) VALUES ($1, NULL, $2, $3, 1)`,
+        [saleId, p.extra.concept.trim() || 'Cobro libre', p.extra.amountCents],
+      );
+    }
+    await audit(q, { workspaceId: p.workspaceId, actorUserId: p.userId, actorKind: 'user', action: 'sale.created', entity: 'sale', entityId: saleId, details: p.extra ? { totalCents: total, extraCents: p.extra.amountCents } : { totalCents: total } });
     return { id: saleId, status: 'draft' as const, totalCents: total };
   });
 }

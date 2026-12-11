@@ -3,13 +3,15 @@ import { z } from 'zod';
 import type { AppContext } from '../../http/context.js';
 import { h, parse } from '../../http/middleware.js';
 import { notFound } from '../../lib/errors.js';
-import { createFreeSale } from '../sales/service.js';
+import { createFreeSale, createSale } from '../sales/service.js';
 import { createCharge, discardUncertain, getChargeStatus, refreshCharge } from './service.js';
 
 const freeSchema = z.object({
-  amountCents: z.number().int().min(1).max(100_000_00),
+  amountCents: z.number().int().min(1).max(100_000_00).optional(),
   concept: z.string().trim().max(40).optional(),
-});
+  // Productos del inventario que se cobran en la misma cuenta que el monto libre.
+  items: z.array(z.object({ productId: z.string().uuid(), qty: z.number().int().min(1).max(999) })).min(1).max(100).optional(),
+}).refine((b) => b.amountCents !== undefined || b.items !== undefined, { message: 'Indica un monto o al menos un producto' });
 
 /** Módulo "cobros": generar el cobro CoDi de una venta y consultar su estado. */
 export function paymentRoutes(ctx: AppContext): Router {
@@ -21,10 +23,15 @@ export function paymentRoutes(ctx: AppContext): Router {
     return id;
   };
 
-  /** Cobro libre: monto (en centavos) y concepto opcional; sin productos. Crea la venta y el QR de una vez. */
+  /** Cobro libre: monto (en centavos) y concepto opcional, solo o junto con productos del inventario (`items`). Crea la venta y el QR de una vez. */
   r.post('/charges', h(async (req, res) => {
     const body = parse(freeSchema, req.body);
-    const sale = await createFreeSale(ctx, { workspaceId: wid(req), userId: req.user!.id, amountCents: body.amountCents, concept: body.concept ?? '' });
+    const sale = body.items
+      ? await createSale(ctx, {
+          workspaceId: wid(req), userId: req.user!.id, items: body.items,
+          extra: body.amountCents !== undefined ? { amountCents: body.amountCents, concept: body.concept ?? '' } : undefined,
+        })
+      : await createFreeSale(ctx, { workspaceId: wid(req), userId: req.user!.id, amountCents: body.amountCents!, concept: body.concept ?? '' });
     const charge = await createCharge(ctx, { workspaceId: wid(req), saleId: sale.id, userId: req.user!.id });
     res.status(201).json({ sale, charge });
   }));

@@ -421,7 +421,7 @@ export default function OnboardingWizard({
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas text-[#2C221E] lg:min-h-0">
       <header className="relative z-10 flex w-full items-center px-5 pt-3 sm:px-8 lg:px-12">
-        <BrandLogo variant="horizontal" className="!h-16 !w-44 sm:!h-[4.5rem] sm:!w-52" />
+        <BrandLogo variant="horizontal" />
       </header>
 
       <main className="flex min-h-0 w-full flex-1 items-stretch">

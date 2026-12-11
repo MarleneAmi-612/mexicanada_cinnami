@@ -13,10 +13,10 @@ import BrandLogo from './BrandLogo';
 import { useGlobalModal } from './GlobalModalProvider';
 
 const NAV_ITEMS = [
-  { id: 'counter', label: 'Mi Mostrador', icon: LayoutDashboard },
-  { id: 'modules', label: 'Mis Módulos', icon: SlidersHorizontal },
-  { id: 'sales', label: 'Ventas y cobros', icon: ReceiptText },
-  { id: 'business', label: 'Mi Negocio y PIN', icon: Store },
+  { id: 'counter', label: 'Mi Mostrador', icon: LayoutDashboard, tourId: 'tour-menu-counter' },
+  { id: 'modules', label: 'Mis Módulos', icon: SlidersHorizontal, tourId: 'tour-menu-modules' },
+  { id: 'sales', label: 'Ventas y cobros', icon: ReceiptText, tourId: 'tour-menu-sales' },
+  { id: 'business', label: 'Mi Negocio y PIN', icon: Store, tourId: 'tour-menu-business' },
 ];
 
 const PERIODS = [
@@ -60,6 +60,7 @@ function SidebarLink({ item, active, onClick }) {
   return (
     <button
       type="button"
+      data-tour={item.tourId}
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
       className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left font-ui text-sm font-semibold transition-colors ${
@@ -76,6 +77,7 @@ function SidebarLink({ item, active, onClick }) {
 
 export function DashboardSidebar({
   isOpen,
+  isTourMenuStep = false,
   activeView,
   onNavigate,
   onClose,
@@ -91,8 +93,11 @@ export function DashboardSidebar({
         />
       )}
       <aside
+        data-tour="tour-menu-panel"
         aria-label="Navegación principal"
-        className={`fixed inset-y-0 left-0 z-50 w-64 overflow-hidden border-r border-[#2C221E]/10 bg-[#FAF2E6] transition-all duration-300 lg:sticky lg:top-0 lg:h-screen lg:z-auto lg:shrink-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 overflow-hidden border-r border-[#2C221E]/10 bg-[#FAF2E6] ${
+          isTourMenuStep ? 'transition-none' : 'transition-all duration-300'
+        } lg:sticky lg:top-0 lg:h-screen lg:z-auto lg:shrink-0 ${
           isOpen ? 'translate-x-0 lg:w-64' : '-translate-x-full lg:w-0 lg:translate-x-0'
         }`}
       >
@@ -121,16 +126,31 @@ export function DashboardSidebar({
 
 export function ModuleSettingsView({ activeWidgetIds, onToggleWidget }) {
   const [error, setError] = useState('');
+  const { confirm } = useGlobalModal();
   const widgets = ORDERED_BACKEND_KEYS.map((key) => WIDGET_KEYS_MAP[key]);
 
-  const handleToggle = (widgetId) => {
+  const handleToggle = async (widget) => {
     setError('');
+    const enabled = activeWidgetIds.includes(widget.uiId);
+
     try {
-      if (onToggleWidget(widgetId) === false) {
+      const confirmed = await confirm({
+        title: enabled ? `¿Desactivar ${widget.title}?` : `¿Activar ${widget.title}?`,
+        message: enabled
+          ? `El módulo se ocultará de Mi Mostrador, pero la información y el historial que ya tienes no se eliminarán. Al volver a activarlo, podrás consultarlos de nuevo.`
+          : `Al activarlo, encontrarás ${widget.title} en Mi Mostrador, listo para usar. Puedes desactivarlo cuando quieras.`,
+        confirmLabel: enabled ? 'Desactivar módulo' : 'Activar módulo',
+        cancelLabel: 'Cancelar',
+        tone: enabled ? 'danger' : 'primary',
+        icon: enabled ? 'warning' : 'success',
+      });
+      if (!confirmed) return;
+
+      if (onToggleWidget(widget.uiId) === false) {
         setError('No se pudo guardar el cambio. Intenta de nuevo.');
       }
-    } catch (saveError) {
-      console.error('No se pudo guardar el estado del módulo.', saveError);
+    } catch (toggleError) {
+      console.error('No se pudo cambiar el estado del módulo.', toggleError);
       setError('No se pudo guardar el cambio. Intenta de nuevo.');
     }
   };
@@ -165,7 +185,7 @@ export function ModuleSettingsView({ activeWidgetIds, onToggleWidget }) {
                   role="switch"
                   checked={enabled}
                   aria-label={widget.title}
-                  onChange={() => handleToggle(widget.uiId)}
+                  onChange={() => void handleToggle(widget)}
                   className="peer sr-only"
                 />
                 <span

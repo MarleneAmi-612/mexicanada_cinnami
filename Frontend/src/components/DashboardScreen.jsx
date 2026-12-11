@@ -212,6 +212,8 @@ export default function DashboardScreen({
   onToggleWidget,
   onUpdateBusinessProfile,
   onReplayTour,
+  isTourOpen,
+  tourStepId,
   onLogout,
 }) {
   const sensors = useSensors(
@@ -237,11 +239,17 @@ export default function DashboardScreen({
   const [activeWidget, setActiveWidget] = useState(null);
   const [activeView, setActiveView] = useState('counter');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const isTourMenuStep = isTourOpen && tourStepId?.startsWith('menu-');
+  const sidebarIsOpen = isTourOpen ? Boolean(isTourMenuStep) : isSidebarOpen;
   const dragStartColumnsRef = useRef(null);
   const dragOriginColumnRef = useRef(null);
 
   const { copy, colors } = THEME_CONFIG;
   const { confirm } = useGlobalModal();
+
+  useEffect(() => {
+    if (!isTourOpen) setIsSidebarOpen(false);
+  }, [isTourOpen]);
 
   const isWidgetActive = (uiId) => activeWidgetIds.includes(uiId);
 
@@ -751,7 +759,7 @@ export default function DashboardScreen({
     if (widgetId === UI_WIDGET_IDS.INVENTORY && inventoryMeta) {
       return (
         <article
-          data-tour={!isWidgetActive(UI_WIDGET_IDS.POS_SALES) ? 'tour-products' : undefined}
+          data-tour={`tour-module-${UI_WIDGET_IDS.INVENTORY}`}
           className="flex flex-col rounded-3xl border border-[#E5D0B4] bg-[#FFFDF9] p-5 shadow-xs sm:p-6"
         >
           <div className="mb-4 flex items-center gap-2.5">
@@ -832,7 +840,10 @@ export default function DashboardScreen({
 
     if (widgetId === UI_WIDGET_IDS.CODI_PAYMENTS && codiMeta) {
       return (
-        <article className="flex flex-col rounded-3xl border border-[#E5D0B4] bg-[#FFFDF9] p-5 shadow-xs sm:p-6">
+        <article
+          data-tour={`tour-module-${UI_WIDGET_IDS.CODI_PAYMENTS}`}
+          className="flex flex-col rounded-3xl border border-[#E5D0B4] bg-[#FFFDF9] p-5 shadow-xs sm:p-6"
+        >
           <div className="mb-4 flex items-center gap-2.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#163a96]/10 text-[#163a96]">
               <QrCode className="h-5 w-5" aria-hidden="true" />
@@ -933,7 +944,10 @@ export default function DashboardScreen({
 
     if (widgetId === UI_WIDGET_IDS.DAILY_METRICS && metricsMeta) {
       return (
-        <article className="flex flex-col justify-between rounded-3xl border border-[#E5D0B4] bg-[#FFFDF9] p-5 shadow-xs sm:p-6">
+        <article
+          data-tour={`tour-module-${UI_WIDGET_IDS.DAILY_METRICS}`}
+          className="flex flex-col justify-between rounded-3xl border border-[#E5D0B4] bg-[#FFFDF9] p-5 shadow-xs sm:p-6"
+        >
           <div className="mb-4 flex items-center gap-2.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#a6160b]/10 text-[#a6160b]">
               <TrendingUp className="h-5 w-5" aria-hidden="true" />
@@ -1006,15 +1020,15 @@ export default function DashboardScreen({
     }
 
     if (widgetId === UI_WIDGET_IDS.CLIENTS) {
-      return <ClientsWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} onChanged={bumpDataVersion} />;
+      return <ClientsWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} onChanged={bumpDataVersion} tour={`tour-module-${widgetId}`} />;
     }
 
     if (widgetId === UI_WIDGET_IDS.EXPENSES) {
-      return <ExpensesWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} onChanged={bumpDataVersion} />;
+      return <ExpensesWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} onChanged={bumpDataVersion} tour={`tour-module-${widgetId}`} />;
     }
 
     if (widgetId === UI_WIDGET_IDS.CASH_CUT) {
-      return <CashCutWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} />;
+      return <CashCutWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} tour={`tour-module-${widgetId}`} />;
     }
 
     return null;
@@ -1024,19 +1038,21 @@ export default function DashboardScreen({
     <div className="flex min-h-screen bg-[#FAF2E6] text-[#2C221E]">
       <button
         type="button"
-        aria-label={isSidebarOpen ? 'Cerrar menú' : 'Abrir menú'}
-        aria-expanded={isSidebarOpen}
+        data-tour="tour-menu"
+        aria-label={sidebarIsOpen ? 'Cerrar menú' : 'Abrir menú'}
+        aria-expanded={sidebarIsOpen}
         onClick={() => setIsSidebarOpen((open) => !open)}
         className="fixed left-2 top-2 z-[60] inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#FAF2E6]/95 text-[#1B3687] shadow-sm transition-colors hover:bg-[#1B3687]/10"
       >
-        {isSidebarOpen ? (
+        {sidebarIsOpen ? (
           <X className="h-5 w-5" aria-hidden="true" />
         ) : (
           <LayoutGrid className="h-5 w-5" aria-hidden="true" />
         )}
       </button>
       <DashboardSidebar
-        isOpen={isSidebarOpen}
+        isOpen={sidebarIsOpen}
+        isTourMenuStep={Boolean(isTourMenuStep)}
         activeView={activeView}
         onNavigate={handleNavigate}
         onClose={() => setIsSidebarOpen(false)}
@@ -1125,7 +1141,10 @@ export default function DashboardScreen({
                 onDragEnd={handleWidgetDragEnd}
                 onDragCancel={handleWidgetDragCancel}
               >
-                <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-x-6 gap-y-0 lg:grid-cols-2 lg:gap-6">
+                <section
+                  data-tour="tour-widgets"
+                  className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-x-6 gap-y-0 lg:grid-cols-2 lg:gap-6"
+                >
                   <SortableWidgetColumn
                     columnId="leftColumn"
                     widgetIds={widgetColumns.leftColumn}

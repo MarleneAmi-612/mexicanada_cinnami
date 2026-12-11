@@ -24,7 +24,7 @@ const LOGO_PATHS = {
 };
 
 const SIZE_CLASSES = {
-  horizontal: 'h-20 w-60 sm:h-18 sm:w-58',
+  horizontal: 'h-10 w-28 sm:h-12 sm:w-40 lg:h-14 lg:w-44',
   vertical: 'h-24 w-44 sm:h-28 sm:w-52',
   icon: 'h-10 w-10',
 };

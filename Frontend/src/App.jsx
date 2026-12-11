@@ -98,6 +98,7 @@ export default function App() {
 
   // La guía se abre al confirmar un espacio nuevo o desde el botón "Guía".
   const [isTourOpen, setIsTourOpen] = useState(false);
+  const [tourStepId, setTourStepId] = useState(null);
 
   // Estado del cobro CoDi en vivo
   const [activeCharge, setActiveCharge] = useState(null);
@@ -205,6 +206,7 @@ export default function App() {
     setBusinessProfile(confirmedProfile);
     setActiveWidgetIds(selectedUiIds);
     setScreen('dashboard');
+    setTourStepId('menu-overview');
     setIsTourOpen(true);
   };
 
@@ -221,6 +223,7 @@ export default function App() {
     setBusinessProfile(savedProfile);
     setActiveWidgetIds(savedWidgetIds);
     setIsTourOpen(false);
+    setTourStepId(null);
     setScreen('dashboard');
     if (!USE_MOCK) {
       ensureLiveWorkspace(savedProfile).catch((error) => {
@@ -234,6 +237,7 @@ export default function App() {
     setRegistrationDraft({ ...EMPTY_REGISTRATION_DRAFT });
     setEditingStepRequest(null);
     setIsTourOpen(false);
+    setTourStepId(null);
     setScreen('onboarding');
   };
 
@@ -245,6 +249,7 @@ export default function App() {
 
   const handleFinishTour = () => {
     setIsTourOpen(false);
+    setTourStepId(null);
   };
 
   // Acciones de carrito e inventario
@@ -465,8 +470,9 @@ export default function App() {
       )}
       {screen !== 'dashboard' && (
         <PreDashboardLayout
-          lockDesktopHeight={screen === 'onboarding'}
+          lockDesktopHeight={screen === 'onboarding' || screen === 'pin-login'}
           immersive={screen === 'proposal'}
+          hideFooterOnDesktop={screen === 'pin-login'}
         >
           {screen === 'welcome' && (
             <WelcomeScreen
@@ -523,16 +529,28 @@ export default function App() {
             getWorkspaceId={() => ensureLiveWorkspace(businessProfile)}
             onToggleWidget={handleToggleWidget}
             onUpdateBusinessProfile={handleUpdateBusinessProfile}
-            onReplayTour={() => setIsTourOpen(true)}
+            onReplayTour={() => {
+              setTourStepId('menu-overview');
+              setIsTourOpen(true);
+            }}
+            isTourOpen={isTourOpen}
+            tourStepId={tourStepId}
             onLogout={() => {
               setCart({});
               livePromiseRef.current = null;
               void logoutLiveSession();
-              setScreen('pin-login');
+              setIsTourOpen(false);
+              setTourStepId(null);
+              setScreen('welcome');
             }}
           />
 
-          <SpotlightTour isOpen={isTourOpen} onFinish={handleFinishTour} />
+          <SpotlightTour
+            isOpen={isTourOpen}
+            activeWidgetIds={activeWidgetIds}
+            onFinish={handleFinishTour}
+            onStepChange={setTourStepId}
+          />
 
           <CodiChargeModal
             isOpen={Boolean(activeCharge)}

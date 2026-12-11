@@ -4,6 +4,7 @@ export default function PreDashboardLayout({
   children,
   lockDesktopHeight = false,
   immersive = false,
+  hideFooterOnDesktop = false,
 }) {
   return (
     <div
@@ -28,7 +29,11 @@ export default function PreDashboardLayout({
       </div>
 
       {!immersive && (
-        <footer className="flex w-full flex-col items-center px-4 pb-3 pt-2 text-center">
+        <footer
+          className={`flex w-full flex-col items-center px-4 pb-3 pt-2 text-center ${
+            hideFooterOnDesktop ? 'lg:hidden' : ''
+          }`}
+        >
           <p className="font-ui text-[9px] font-semibold tracking-[0.2em] text-[#6A5B53] sm:text-[10px]">
             • TECNOLOGÍA A LA MEDIDA • HACKATÓN MÉXICO 2026 •
           </p>

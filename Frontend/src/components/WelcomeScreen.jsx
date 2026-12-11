@@ -19,10 +19,7 @@ export default function WelcomeScreen({ onCreateSpace, onEnterBusiness }) {
   return (
     <div className="relative flex min-h-0 flex-1 w-full flex-col overflow-x-hidden bg-canvas text-[#2C221E]">
       <header className="relative z-10 flex w-full items-center justify-between gap-2 px-4 pt-5 sm:px-10 lg:px-14">
-        <BrandLogo
-          variant="horizontal"
-          className="!h-12 !w-32 sm:!h-[4.5rem] sm:!w-[14.5rem] lg:!h-20 lg:!w-60"
-        />
+        <BrandLogo variant="horizontal" />
         <a
           href="https://github.com/MarleneAmi-612/mexicanada_cinnami"
           target="_blank"
@@ -59,7 +56,7 @@ export default function WelcomeScreen({ onCreateSpace, onEnterBusiness }) {
             </div>
           </section>
 
-          <section className="-mt-1 flex flex-col items-center justify-center px-6 pb-5 pt-1 text-center sm:px-10 sm:pb-8 lg:mt-0 lg:justify-center lg:px-14 lg:py-12">
+          <section className="-mt-1 flex animate-gentle-pop flex-col items-center justify-center px-6 pb-5 pt-1 text-center sm:px-10 sm:pb-8 lg:mt-0 lg:justify-center lg:px-14 lg:py-12">
             <p className="mb-3 font-ui text-[15px] font-bold tracking-[0.24em] text-[#094909]">
               QUÉ BUENO VERTE
             </p>

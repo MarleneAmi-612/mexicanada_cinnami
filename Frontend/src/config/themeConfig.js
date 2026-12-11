@@ -129,35 +129,6 @@ export const THEME_CONFIG = {
       doneCta: 'Listo, volver al mostrador',
     },
 
-    spotlightTour: [
-      {
-        id: 'products',
-        targetAttr: 'tour-products',
-        stepLabel: 'Paso 1 de 3',
-        title: 'Agrega productos a la cuenta',
-        description:
-          'Toca el botón + en cualquier producto para sumarlo al pedido actual o registra uno nuevo al momento.',
-        cta: 'Entendido',
-      },
-      {
-        id: 'checkout',
-        targetAttr: 'tour-checkout',
-        stepLabel: 'Paso 2 de 3',
-        title: 'Genera el cobro CoDi',
-        description:
-          'Cuando el pedido esté listo, toca aquí para mostrar el código QR de CoDi y cobrar sin pagar comisiones.',
-        cta: 'Entendido',
-      },
-      {
-        id: 'revenue',
-        targetAttr: 'tour-revenue',
-        stepLabel: 'Paso 3 de 3',
-        title: 'Mira tus ingresos confirmados',
-        description:
-          'Cada pago confirmado se suma en tiempo real a tu corte del día y descuenta el inventario automáticamente.',
-        cta: '¡Listo, a vender!',
-      },
-    ],
   },
 
   initialData: {

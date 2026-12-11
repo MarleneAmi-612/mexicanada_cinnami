@@ -5,6 +5,7 @@ const GlobalModalContext = createContext(null);
 
 function GlobalModal({ modal, onClose }) {
   const isConfirmation = modal.type === 'confirm';
+  const isPositive = modal.type === 'success' || modal.icon === 'success';
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
@@ -16,16 +17,16 @@ function GlobalModal({ modal, onClose }) {
         className="w-full max-w-md rounded-3xl border border-[#2C221E]/10 bg-[#FAF2E6] p-6 shadow-2xl sm:p-8"
       >
         <div
-          className={`mb-4 flex h-12 w-12 items-center justify-center rounded-full ${
-            isConfirmation
-              ? 'bg-[#A8241C]/10 text-[#A8241C]'
-              : 'mx-auto bg-[#1E6B38]/10 text-[#1E6B38] sm:mx-0'
+          className={`mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full ${
+            isPositive
+              ? 'bg-[#1E6B38]/10 text-[#1E6B38]'
+              : 'bg-[#A8241C]/10 text-[#A8241C]'
           }`}
         >
-          {isConfirmation ? (
-            <TriangleAlert className="h-6 w-6" aria-hidden="true" />
-          ) : (
+          {isPositive ? (
             <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+          ) : (
+            <TriangleAlert className="h-6 w-6" aria-hidden="true" />
           )}
         </div>
         <h2 id="global-modal-title" className="font-editorial text-2xl font-semibold text-[#2C221E]">
@@ -88,6 +89,7 @@ export function GlobalModalProvider({ children }) {
         confirmLabel: options.confirmLabel || 'Confirmar',
         cancelLabel: options.cancelLabel || 'Cancelar',
         tone: options.tone || 'primary',
+        icon: options.icon || 'warning',
       });
     });
   }, []);

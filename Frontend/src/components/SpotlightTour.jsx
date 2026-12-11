@@ -5,8 +5,9 @@
  * Resalta los puntos clave del mostrador y muestra una explicación contextual.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { THEME_CONFIG } from '../config/themeConfig';
+import { ORDERED_BACKEND_KEYS, UI_WIDGET_IDS, WIDGET_KEYS_MAP } from '../services/apiContract';
 
 const VIEWPORT_GAP = 16;
 const TARGET_PADDING = 8;
@@ -33,14 +34,159 @@ function getVerticalPosition(targetRect, cardHeight, viewportHeight, preferBelow
   );
 }
 
-export default function SpotlightTour({ isOpen, onFinish }) {
+export default function SpotlightTour({ isOpen, activeWidgetIds, onFinish, onStepChange }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState(null);
   const [cardPosition, setCardPosition] = useState(null);
+  const [availableSteps, setAvailableSteps] = useState([]);
   const cardRef = useRef(null);
-  const { copy, colors } = THEME_CONFIG;
-  const steps = copy.spotlightTour;
-  const currentStep = steps[stepIndex];
+  const { colors } = THEME_CONFIG;
+  const tutorialSteps = useMemo(() => {
+    const activeIds = new Set(activeWidgetIds);
+    const nextSteps = [];
+    const addStep = (id, targetAttr, title, description, cta = 'Siguiente') => {
+      nextSteps.push({ id, targetAttr, title, description, cta });
+    };
+
+    addStep(
+      'menu-overview',
+      'tour-menu-panel',
+      'Tu menú de navegación',
+      'Desde este menú lateral puedes moverte por todo tu espacio de trabajo. Puedes abrirlo o cerrarlo cuando quieras con el botón superior izquierdo.',
+      'Entendido'
+    );
+    addStep(
+      'menu-counter',
+      'tour-menu-counter',
+      'Mi Mostrador (Área de venta)',
+      'Es tu pantalla principal de operación diaria, donde tienes tus herramientas activas para cobrar y atender rápido.',
+      'Entendido'
+    );
+    addStep(
+      'menu-modules',
+      'tour-menu-modules',
+      'Mis Módulos (Personaliza tu tablero)',
+      'Aquí puedes encender o apagar herramientas según lo que necesite tu negocio en cada momento.',
+      'Entendido'
+    );
+    addStep(
+      'menu-sales',
+      'tour-menu-sales',
+      'Ventas y cobros (Historial)',
+      'Consulta el registro detallado de todas tus transacciones, cobros CoDi confirmados y movimientos.',
+      'Entendido'
+    );
+    addStep(
+      'menu-business',
+      'tour-menu-business',
+      'Mi Negocio y PIN',
+      'Administra los datos de tu comercio y actualiza tu PIN personal de seguridad de 4 dígitos.',
+      'Entendido'
+    );
+
+    if (activeIds.has(UI_WIDGET_IDS.POS_SALES)) {
+      addStep(
+        'products',
+        'tour-products',
+        'Agrega productos a la cuenta',
+        "Toca el botón + en cualquier producto para sumarlo al pedido actual o registra uno nuevo al momento con '+ Nuevo'."
+      );
+      addStep(
+        'checkout',
+        'tour-checkout',
+        'Cobra tu pedido completo con CoDi',
+        'Cuando el pedido esté listo, toca aquí para generar el código QR de CoDi y cobrar el total sin pagar comisiones.'
+      );
+    }
+
+    if (activeIds.has(UI_WIDGET_IDS.CODI_PAYMENTS)) {
+      addStep(
+        'codi-payments',
+        `tour-module-${UI_WIDGET_IDS.CODI_PAYMENTS}`,
+        'Cobros directos por monto libre',
+        '¿Vendes algo fuera del catálogo? Escribe un monto libre y un concepto opcional para generar un QR instantáneo o revisa tus últimos pagos confirmados.'
+      );
+    }
+    if (activeIds.has(UI_WIDGET_IDS.INVENTORY)) {
+      addStep(
+        'inventory',
+        `tour-module-${UI_WIDGET_IDS.INVENTORY}`,
+        'Ajusta tus existencias al instante',
+        'Usa los botones -1 y +1 para actualizar tu stock rápidamente y detecta alertas cuando un producto esté por agotarse.'
+      );
+    }
+    if (activeIds.has(UI_WIDGET_IDS.DAILY_METRICS)) {
+      addStep(
+        'daily-metrics',
+        `tour-module-${UI_WIDGET_IDS.DAILY_METRICS}`,
+        'Tu corte en vivo y ahorro real',
+        'Consulta tus cobros confirmados, ticket promedio, ganancia del día y cuánto llevas ahorrado en comisiones frente a una terminal tradicional.'
+      );
+    }
+
+    ORDERED_BACKEND_KEYS.forEach((backendKey) => {
+      const module = WIDGET_KEYS_MAP[backendKey];
+      if (
+        !activeIds.has(module.uiId) ||
+        [
+          UI_WIDGET_IDS.POS_SALES,
+          UI_WIDGET_IDS.CODI_PAYMENTS,
+          UI_WIDGET_IDS.INVENTORY,
+          UI_WIDGET_IDS.DAILY_METRICS,
+        ].includes(module.uiId)
+      ) {
+        return;
+      }
+      addStep(
+        `module-${module.uiId}`,
+        `tour-module-${module.uiId}`,
+        module.title,
+        module.subtitle
+      );
+    });
+
+    if (activeWidgetIds.length > 0) {
+      addStep(
+        'arrange-widgets',
+        'tour-widgets',
+        'Acomoda tu mostrador a tu gusto',
+        'Mantén presionada y arrastra cualquier tarjeta para reordenar tu espacio como te quede más cómodo trabajar.'
+      );
+    }
+    addStep(
+      'business',
+      'tour-revenue',
+      'Tu negocio en tiempo real',
+      'Cada pago confirmado se suma al instante a tu corte del día y descuenta el inventario automáticamente.',
+      '¡Listo, a vender!'
+    );
+
+    return nextSteps;
+  }, [activeWidgetIds]);
+  const currentStep = availableSteps[stepIndex];
+
+  useEffect(() => {
+    onStepChange?.(isOpen ? currentStep?.id ?? null : null);
+  }, [currentStep, isOpen, onStepChange]);
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setAvailableSteps([]);
+      setStepIndex(0);
+      setTargetRect(null);
+      setCardPosition(null);
+      return;
+    }
+
+    setAvailableSteps(
+      tutorialSteps.filter((step) =>
+        document.querySelector(`[data-tour="${step.targetAttr}"]`)
+      )
+    );
+    setStepIndex(0);
+    setTargetRect(null);
+    setCardPosition(null);
+  }, [isOpen, tutorialSteps]);
 
   useEffect(() => {
     if (!isOpen || !currentStep) {
@@ -113,7 +259,14 @@ export default function SpotlightTour({ isOpen, onFinish }) {
     let top;
     let left;
 
-    if (isMobileOrTablet) {
+    if (isMobileOrTablet && currentStep.id.startsWith('menu-')) {
+      top = clamp(
+        viewportHeight - cardHeight - VIEWPORT_GAP,
+        VIEWPORT_GAP,
+        viewportHeight - cardHeight - VIEWPORT_GAP
+      );
+      left = VIEWPORT_GAP;
+    } else if (isMobileOrTablet) {
       const targetIsInUpperHalf =
         targetRect.top + targetRect.height / 2 < viewportHeight / 2;
       top = getVerticalPosition(
@@ -171,12 +324,12 @@ export default function SpotlightTour({ isOpen, onFinish }) {
         ? previousPosition
         : nextPosition
     );
-  }, [isOpen, targetRect]);
+  }, [currentStep, isOpen, targetRect]);
 
   if (!isOpen || !currentStep) return null;
 
   const handleNext = () => {
-    if (stepIndex < steps.length - 1) {
+    if (stepIndex < availableSteps.length - 1) {
       setCardPosition(null);
       setStepIndex((previousIndex) => previousIndex + 1);
     } else {
@@ -209,8 +362,13 @@ export default function SpotlightTour({ isOpen, onFinish }) {
       role="dialog"
       aria-modal="true"
       aria-label="Guía rápida del mostrador"
-      className="pointer-events-none fixed inset-0 z-[80]"
+      className="fixed inset-0 z-[80] pointer-events-auto"
     >
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-[80]"
+        style={{ backgroundColor: targetRect ? 'transparent' : 'rgba(44, 34, 30, 0.68)' }}
+      />
       {targetRect && (
         <div
           aria-hidden="true"
@@ -224,12 +382,12 @@ export default function SpotlightTour({ isOpen, onFinish }) {
 
       <section
         ref={cardRef}
-        className="pointer-events-auto fixed z-[82] max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] max-w-sm overflow-y-auto rounded-3xl border-2 border-[#1B3687] bg-[#FFFDF9] p-5 shadow-2xl sm:p-6 lg:w-96"
+        className="pointer-events-auto fixed z-[82] h-auto w-[min(92vw,460px)] rounded-3xl border-0 bg-[#fffdf9] p-5 shadow-2xl outline-none ring-0 sm:p-6"
         style={cardStyle}
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#1B3687]">
-            {currentStep.stepLabel}
+            PASO {stepIndex + 1} DE {availableSteps.length}
           </span>
           <button
             type="button"
@@ -248,9 +406,9 @@ export default function SpotlightTour({ isOpen, onFinish }) {
           {currentStep.description}
         </p>
 
-        <div className="flex items-center justify-between gap-3">
+        <div className="mb-4 flex justify-center">
           <div className="flex items-center gap-1.5" aria-hidden="true">
-            {steps.map((step, index) => (
+            {availableSteps.map((step, index) => (
               <span
                 key={step.id}
                 className={`h-2 rounded-full transition-all ${
@@ -259,7 +417,23 @@ export default function SpotlightTour({ isOpen, onFinish }) {
               />
             ))}
           </div>
+        </div>
 
+        <div className="flex items-center justify-between gap-3">
+          {stepIndex > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setCardPosition(null);
+                setStepIndex((previousIndex) => previousIndex - 1);
+              }}
+              className="min-h-[46px] cursor-pointer rounded-xl border border-[#1B3687]/30 px-4 py-2.5 font-ui text-sm font-bold text-[#1B3687] transition-colors hover:bg-[#1B3687]/5"
+            >
+              Anterior
+            </button>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
             onClick={handleNext}

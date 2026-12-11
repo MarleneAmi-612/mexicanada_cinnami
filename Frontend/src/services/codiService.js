@@ -5,6 +5,8 @@ import {
   mockCreateCashCut,
   mockCreateClient,
   mockCreateExpense,
+  mockDaySummary,
+  mockLedger,
   mockFetchCashCuts,
   mockFetchClientDebt,
   mockFetchClients,
@@ -207,8 +209,8 @@ function formatTime(isoDate) {
   });
 }
 
-function todayInMexico() {
-  return new Date().toLocaleDateString('en-CA', { timeZone: MX_TIMEZONE });
+function todayInMexico(date = new Date()) {
+  return date.toLocaleDateString('en-CA', { timeZone: MX_TIMEZONE });
 }
 
 // Una sola sesión "actual": evita crear dos negocios si dos pantallas la piden a la vez.
@@ -365,9 +367,18 @@ export async function fetchLiveDayFigures(workspaceId) {
     createdAt: payment.paidAt || new Date().toISOString(),
     status: 'confirmed',
   }));
-  const todayRevenue = summary
-    ? centsToPesos(summary.confirmed?.totalCents)
-    : transactions.reduce((total, tx) => total + tx.amount, 0);
+  let todayRevenue;
+  if (summary) {
+    todayRevenue = centsToPesos(summary.confirmed?.totalCents);
+  } else {
+    // Sin el módulo de resumen no hay /summary: se suman las ventas pagadas hoy (CoDi, efectivo y fiados ya liquidados).
+    const paidSales = await requestJson(`${ws(workspaceId)}/sales?status=paid`).catch(() => null);
+    todayRevenue = paidSales
+      ? (paidSales.sales || [])
+          .filter((sale) => sale.paidAt && todayInMexico(new Date(sale.paidAt)) === today)
+          .reduce((total, sale) => total + centsToPesos(sale.totalCents), 0)
+      : transactions.reduce((total, tx) => total + tx.amount, 0);
+  }
 
   return { todayRevenue, transactions };
 }
@@ -835,4 +846,76 @@ export async function fetchCashCuts(workspaceId) {
     difference: centsToPesos(cut.differenceCents),
     result: cut.result,
   }));
+}
+
+
+const METHOD_LABELS = { codi: 'Cobro CoDi', cash: 'Venta en efectivo', fiado: 'Venta fiada' };
+
+/**
+ * Resumen del día y bitácora de ventas de TODOS los métodos (CoDi, efectivo y fiado).
+ * Los módulos que no estén instalados simplemente no aportan su parte.
+ */
+export async function fetchDayOverview(workspaceId, codiTransactions = []) {
+  const codiLedger = codiTransactions.map((tx) => ({
+    id: tx.id, concept: tx.concept, amount: tx.amount, method: 'codi', status: 'paid',
+    createdAt: tx.createdAt, time: tx.time,
+  }));
+
+  if (USE_MOCK) {
+    const mock = mockDaySummary();
+    const extra = mockLedger().map((row) => ({ ...row, time: formatTime(row.createdAt) }));
+    const ledger = [...codiLedger, ...extra].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const codiSum = codiLedger.reduce((total, row) => total + Number(row.amount || 0), 0);
+    return { summary: { ...mock, codi: codiSum }, ledger };
+  }
+
+  const today = todayInMexico();
+  const isToday = (iso) => iso && todayInMexico(new Date(iso)) === today;
+  const [paid, credit, clients, expenses] = await Promise.all([
+    requestJson(`${ws(workspaceId)}/sales?status=paid`).catch(() => null),
+    requestJson(`${ws(workspaceId)}/sales?status=on_credit`).catch(() => null),
+    requestJson(`${ws(workspaceId)}/clients`).catch(() => null),
+    requestJson(`${ws(workspaceId)}/expenses?from=${today}&to=${today}`).catch(() => null),
+  ]);
+
+  const paidSales = paid?.sales || [];
+  const creditSales = credit?.sales || [];
+  const toRow = (sale, status) => ({
+    id: sale.id,
+    concept: METHOD_LABELS[sale.paymentMethod] || 'Venta',
+    amount: centsToPesos(sale.totalCents),
+    method: sale.paymentMethod === 'cash' || sale.paymentMethod === 'fiado' ? sale.paymentMethod : 'codi',
+    status,
+    createdAt: sale.paidAt || sale.createdAt,
+    time: formatTime(sale.paidAt || sale.createdAt),
+  });
+  const known = new Map(codiLedger.map((row) => [row.id, row]));
+  const rows = [
+    ...paidSales.map((sale) => {
+      const row = toRow(sale, 'paid');
+      const codi = known.get(sale.id);
+      return codi ? { ...row, concept: codi.concept } : row;
+    }),
+    ...creditSales.map((sale) => toRow(sale, 'credit')),
+  ].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+
+  const sumToday = (list, method) =>
+    list
+      .filter((sale) => isToday(sale.paidAt || sale.createdAt) && (sale.paymentMethod || 'codi') === method)
+      .reduce((total, sale) => total + centsToPesos(sale.totalCents), 0);
+
+  const receivable = clients
+    ? (clients.clients || []).reduce((total, client) => total + centsToPesos(client.owesCents || 0), 0)
+    : creditSales.reduce((total, sale) => total + centsToPesos(sale.totalCents), 0);
+
+  return {
+    summary: {
+      cash: sumToday(paidSales, 'cash'),
+      codi: sumToday(paidSales, 'codi'),
+      fiado: sumToday(creditSales, 'fiado'),
+      receivable,
+      expenses: expenses ? centsToPesos(expenses.totals?.totalCents || 0) : null,
+    },
+    ledger: rows,
+  };
 }

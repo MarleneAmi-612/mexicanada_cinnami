@@ -24,7 +24,7 @@ import {
   useModuleApi,
 } from './moduleKit';
 
-export default function ExpensesWidget({ getWorkspaceId, dataVersion, tour }) {
+export default function ExpensesWidget({ getWorkspaceId, dataVersion, onChanged, tour }) {
   const api = useModuleApi({ getWorkspaceId, backendKey: 'gastos' });
   const { confirm } = useGlobalModal();
   const expenses = useLoader(
@@ -55,6 +55,7 @@ export default function ExpensesWidget({ getWorkspaceId, dataVersion, tour }) {
       setMethod('cash');
       setShowForm(false);
       await expenses.reload();
+      onChanged?.();
     } catch (saveError) {
       setError(saveError?.message || 'No se pudo anotar el gasto.');
     } finally {
@@ -75,6 +76,7 @@ export default function ExpensesWidget({ getWorkspaceId, dataVersion, tour }) {
     try {
       await api((workspaceId) => voidExpense(workspaceId, expense.id, 'Anulado desde el tablero'));
       await expenses.reload();
+      onChanged?.();
     } catch (voidError) {
       setError(
         voidError?.status === 403

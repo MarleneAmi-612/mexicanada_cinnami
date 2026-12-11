@@ -15,7 +15,7 @@ import { useGlobalModal } from './GlobalModalProvider';
 const NAV_ITEMS = [
   { id: 'counter', label: 'Mi Mostrador', icon: LayoutDashboard },
   { id: 'modules', label: 'Mis Módulos', icon: SlidersHorizontal },
-  { id: 'sales', label: 'Ventas y Cobros CoDi', icon: ReceiptText },
+  { id: 'sales', label: 'Ventas y cobros', icon: ReceiptText },
   { id: 'business', label: 'Mi Negocio y PIN', icon: Store },
 ];
 
@@ -190,19 +190,23 @@ export function SalesHistoryView({ transactions }) {
   const visibleTransactions = transactions.filter((transaction) =>
     isInPeriod(transaction, period)
   );
-  const total = visibleTransactions.reduce(
-    (sum, transaction) => sum + Number(transaction.amount || 0),
-    0
-  );
-  const average = visibleTransactions.length ? total / visibleTransactions.length : 0;
-  const commissionSavings = total * 0.04;
+  const paidTransactions = visibleTransactions.filter((transaction) => transaction.status !== 'credit');
+  const total = paidTransactions.reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
+  const codiTotal = paidTransactions
+    .filter((transaction) => !transaction.method || transaction.method === 'codi')
+    .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
+  const creditTotal = visibleTransactions
+    .filter((transaction) => transaction.status === 'credit')
+    .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
+  const average = paidTransactions.length ? total / paidTransactions.length : 0;
+  const commissionSavings = codiTotal * 0.04;
 
   return (
     <section className="mx-auto max-w-6xl" aria-labelledby="sales-title">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-ui text-xs font-bold uppercase tracking-[0.2em] text-[#1E6B38]">
-            Actividad CoDi
+            Actividad del negocio
           </p>
           <h1 id="sales-title" className="mt-1 font-editorial text-3xl font-semibold text-[#2C221E]">
             Ventas y Cobros CoDi
@@ -227,7 +231,7 @@ export function SalesHistoryView({ transactions }) {
         </div>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: 'Total cobrado', value: `$${formatMxn(total)}`, accent: 'text-[#1B3687]' },
           {
@@ -236,6 +240,9 @@ export function SalesHistoryView({ transactions }) {
             accent: 'text-[#1E6B38]',
           },
           { label: 'Ticket promedio', value: `$${formatMxn(average)}`, accent: 'text-[#A8241C]' },
+          ...(creditTotal > 0
+            ? [{ label: 'Fiado sin cobrar', value: `$${formatMxn(creditTotal)}`, accent: 'text-[#A8241C]' }]
+            : []),
         ].map((metric) => (
           <article
             key={metric.label}
@@ -252,7 +259,7 @@ export function SalesHistoryView({ transactions }) {
       <section className="overflow-hidden rounded-3xl border border-[#2C221E]/10 bg-[#FFFDF9]">
         <div className="border-b border-[#2C221E]/10 px-5 py-4 sm:px-6">
           <h2 className="font-editorial text-xl font-semibold text-[#2C221E]">
-            Transacciones CoDi
+            Transacciones
           </h2>
           <p className="mt-1 font-ui text-sm text-[#6A5B53]">
             {visibleTransactions.length} {visibleTransactions.length === 1 ? 'cobro' : 'cobros'} en el periodo
@@ -272,12 +279,17 @@ export function SalesHistoryView({ transactions }) {
                       {transaction.concept}
                     </p>
                     <p className="mt-1 font-ui text-xs text-[#6A5B53]">
-                      {transaction.id}
+                      {{ cash: 'Efectivo', fiado: 'Fiado', codi: 'CoDi' }[transaction.method] || 'CoDi'}
+                      {transaction.status === 'credit' ? ' · por cobrar' : ''} · {String(transaction.id).slice(0, 8)}
                       {date ? ` · ${date.toLocaleDateString('es-MX')} ${transaction.time || ''}` : ''}
                     </p>
                   </div>
-                  <span className="shrink-0 font-ui text-sm font-bold tabular-nums text-[#1E6B38]">
-                    +${formatMxn(transaction.amount)}
+                  <span
+                    className={`shrink-0 font-ui text-sm font-bold tabular-nums ${
+                      transaction.status === 'credit' ? 'text-[#A8241C]' : 'text-[#1E6B38]'
+                    }`}
+                  >
+                    {transaction.status === 'credit' ? '' : '+'}${formatMxn(transaction.amount)}
                   </span>
                 </li>
               );

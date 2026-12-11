@@ -60,6 +60,7 @@ import {
   SalesHistoryView,
 } from './DashboardNavigation';
 import CashCutWidget from './CashCutWidget';
+import { fetchDayOverview, USE_MOCK } from '../services/codiService';
 import ClientsWidget from './ClientsWidget';
 import CounterPaymentModal from './CounterPaymentModal';
 import ExpensesWidget from './ExpensesWidget';
@@ -206,6 +207,7 @@ export default function DashboardScreen({
   onAddProduct,
   onOpenCodiCharge,
   onCounterSaleDone,
+  onRefreshTotals,
   getWorkspaceId,
   onToggleWidget,
   onUpdateBusinessProfile,
@@ -529,6 +531,31 @@ export default function DashboardScreen({
     lastTransactionsCountRef.current = transactionsCount;
     setDataVersion((version) => version + 1);
   }, [transactionsCount]);
+
+  // Un abono o un gasto cambian los módulos vecinos y las cifras del día (por ejemplo, un fiado que se liquida).
+  const bumpDataVersion = () => {
+    setDataVersion((version) => version + 1);
+    onRefreshTotals?.();
+  };
+
+  // Resumen del día y bitácora de ventas (CoDi + efectivo + fiado), siempre al día.
+  const [overview, setOverview] = useState({ summary: null, ledger: [] });
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const workspaceId = USE_MOCK ? null : await getWorkspaceId?.();
+        const data = await fetchDayOverview(workspaceId, transactions);
+        if (!cancelled) setOverview(data);
+      } catch {
+        if (!cancelled) setOverview({ summary: null, ledger: [] });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataVersion, transactions.length, todayRevenue]);
 
   const handleCounterPaymentDone = (outcome) => {
     setExtraLine(null);
@@ -878,7 +905,9 @@ export default function DashboardScreen({
           <div className="space-y-2.5">
             <p className="font-ui text-xs font-bold text-[#6A5B53]">Últimos pagos confirmados</p>
             <div className="divide-y divide-[#E5D0B4]/60">
-              {transactions.slice(0, 4).map((transaction) => (
+              {(overview.ledger.length ? overview.ledger.filter((row) => row.status === 'paid') : transactions)
+                .slice(0, 4)
+                .map((transaction) => (
                 <div
                   key={transaction.id}
                   className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1"
@@ -930,6 +959,37 @@ export default function DashboardScreen({
               </p>
             </div>
           </div>
+          {overview.summary && (
+            <dl className="mb-4 divide-y divide-[#E5D0B4]/60 rounded-2xl border border-[#E5D0B4] bg-[#fffdf9] px-4 py-1 font-ui text-sm">
+              {[
+                ['Cobrado con CoDi', overview.summary.codi, 'text-[#2C221E]'],
+                ['Cobrado en efectivo', overview.summary.cash, 'text-[#2C221E]'],
+                ['Fiado hoy (sin cobrar)', overview.summary.fiado, 'text-[#a6160b]'],
+                ['Por cobrar a clientes', overview.summary.receivable, 'text-[#a6160b]'],
+                overview.summary.expenses !== null && overview.summary.expenses !== undefined
+                  ? ['Gastos de hoy', -overview.summary.expenses, 'text-[#2C221E]']
+                  : null,
+              ]
+                .filter(Boolean)
+                .map(([label, value, tone]) => (
+                  <div key={label} className="flex items-center justify-between gap-3 py-2">
+                    <dt className="text-[#6A5B53]">{label}</dt>
+                    <dd className={`font-bold tabular-nums ${tone}`}>
+                      {value < 0 ? '-' : ''}${formatMxn(Math.abs(value))}
+                    </dd>
+                  </div>
+                ))}
+              {overview.summary.expenses !== null && overview.summary.expenses !== undefined && (
+                <div className="flex items-center justify-between gap-3 py-2">
+                  <dt className="font-bold text-[#2C221E]">Ganancia del día</dt>
+                  <dd className="font-bold tabular-nums text-[#094909]">
+                    {todayRevenue - overview.summary.expenses < 0 ? '-' : ''}$
+                    {formatMxn(Math.abs(todayRevenue - overview.summary.expenses))}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#094909]/25 bg-[#094909]/8 p-3.5">
             <div>
               <p className="font-ui text-xs font-bold text-[#094909]">Ahorro en comisiones hoy</p>
@@ -938,7 +998,7 @@ export default function DashboardScreen({
               </p>
             </div>
             <span className="shrink-0 font-ui text-base font-bold tabular-nums text-[#094909]">
-              +${formatMxn(todayRevenue * 0.04)}
+              +${formatMxn((overview.summary ? overview.summary.codi : todayRevenue) * 0.04)}
             </span>
           </div>
         </article>
@@ -946,11 +1006,11 @@ export default function DashboardScreen({
     }
 
     if (widgetId === UI_WIDGET_IDS.CLIENTS) {
-      return <ClientsWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} />;
+      return <ClientsWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} onChanged={bumpDataVersion} />;
     }
 
     if (widgetId === UI_WIDGET_IDS.EXPENSES) {
-      return <ExpensesWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} />;
+      return <ExpensesWidget getWorkspaceId={getWorkspaceId} dataVersion={dataVersion} onChanged={bumpDataVersion} />;
     }
 
     if (widgetId === UI_WIDGET_IDS.CASH_CUT) {
@@ -1125,7 +1185,7 @@ export default function DashboardScreen({
             />
           )}
 
-          {activeView === 'sales' && <SalesHistoryView transactions={transactions} />}
+          {activeView === 'sales' && <SalesHistoryView transactions={overview.ledger.length ? overview.ledger : transactions} />}
 
           {activeView === 'business' && (
             <BusinessProfileView

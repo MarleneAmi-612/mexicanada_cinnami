@@ -88,7 +88,7 @@ function DebtPanel({ client, api, onChanged }) {
   );
 }
 
-export default function ClientsWidget({ getWorkspaceId, dataVersion, tour }) {
+export default function ClientsWidget({ getWorkspaceId, dataVersion, onChanged, tour }) {
   const api = useModuleApi({ getWorkspaceId, backendKey: 'clientes' });
   const clients = useLoader(() => api((workspaceId) => fetchClients(workspaceId)), dataVersion);
   const [showForm, setShowForm] = useState(false);
@@ -114,6 +114,7 @@ export default function ClientsWidget({ getWorkspaceId, dataVersion, tour }) {
       setLimit('');
       setShowForm(false);
       await clients.reload();
+      onChanged?.();
     } catch (error) {
       setFormError(error?.message || 'No se pudo guardar el cliente.');
     } finally {
@@ -239,7 +240,16 @@ export default function ClientsWidget({ getWorkspaceId, dataVersion, tour }) {
                   </SmallButton>
                 )}
               </div>
-              {owes && isOpen && <DebtPanel client={client} api={api} onChanged={clients.reload} />}
+              {owes && isOpen && (
+                <DebtPanel
+                  client={client}
+                  api={api}
+                  onChanged={async () => {
+                    await clients.reload();
+                    onChanged?.();
+                  }}
+                />
+              )}
             </div>
           );
         })}

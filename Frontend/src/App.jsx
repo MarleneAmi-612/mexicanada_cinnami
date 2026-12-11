@@ -370,6 +370,14 @@ export default function App() {
     );
   }, [applySnapshot]);
 
+  /** Recarga ingresos e inventario sin tocar la cuenta en curso (tras un abono o un gasto). */
+  const handleRefreshTotals = useCallback(() => {
+    if (USE_MOCK || !workspaceIdRef.current) return;
+    loadLiveSnapshot(workspaceIdRef.current)
+      .then(applySnapshot)
+      .catch((error) => console.error('No se pudo actualizar el tablero.', error));
+  }, [applySnapshot]);
+
   const handlePaymentConfirmed = useCallback(({
     transactionId,
     saleId,
@@ -511,6 +519,7 @@ export default function App() {
             onAddProduct={handleAddProduct}
             onOpenCodiCharge={handleOpenCodiCharge}
             onCounterSaleDone={handleCounterSaleDone}
+            onRefreshTotals={handleRefreshTotals}
             getWorkspaceId={() => ensureLiveWorkspace(businessProfile)}
             onToggleWidget={handleToggleWidget}
             onUpdateBusinessProfile={handleUpdateBusinessProfile}

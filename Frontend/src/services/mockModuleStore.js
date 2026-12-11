@@ -21,6 +21,7 @@ let counter = 0;
 const nextId = (prefix) => `${prefix}-${Date.now()}-${(counter += 1)}`;
 const todayKey = () => new Date().toISOString().slice(0, 10);
 const round2 = (value) => Math.round(value * 100) / 100;
+const ledger = []; // ventas de mostrador (efectivo / fiado) para el historial
 
 const owesOf = (clientId) =>
   round2((state.debts.get(clientId) || []).reduce((sum, d) => sum + (d.total - d.paid), 0));
@@ -38,7 +39,9 @@ export function mockChargeInCash({ items, extraAmountMxn, receivedMxn }) {
   const received = receivedMxn === undefined || receivedMxn === null || receivedMxn === '' ? total : Number(receivedMxn);
   if (received < total) throw new Error('El efectivo recibido no cubre el total de la venta');
   state.cashSalesToday = round2(state.cashSalesToday + total);
-  return { saleId: nextId('cash'), totalMxn: total, changeMxn: round2(received - total) };
+  const cashId = nextId('cash');
+  ledger.push({ id: cashId, concept: 'Venta en efectivo', amount: total, method: 'cash', status: 'paid', createdAt: new Date().toISOString() });
+  return { saleId: cashId, totalMxn: total, changeMxn: round2(received - total) };
 }
 
 export function mockChargeOnCredit({ items, extraAmountMxn, clientId }) {
@@ -52,6 +55,7 @@ export function mockChargeOnCredit({ items, extraAmountMxn, clientId }) {
   debts.push({ saleId: nextId('fiado'), total, paid: 0, creditedAt: new Date().toISOString() });
   state.debts.set(clientId, debts);
   state.fiadoToday = round2(state.fiadoToday + total);
+  ledger.push({ id: debts[debts.length - 1].saleId, concept: `Fiado · ${client.name}`, amount: total, method: 'fiado', status: 'credit', createdAt: new Date().toISOString() });
   return { saleId: debts[debts.length - 1].saleId, totalMxn: total, owesMxn: owesOf(clientId) };
 }
 
@@ -166,3 +170,22 @@ export const mockFetchCashCuts = () => [...state.cuts];
 export function mockNoteCodiSale(amountMxn) {
   state.codiToday = round2(state.codiToday + Number(amountMxn || 0));
 }
+
+/** Cifras del día para el Resumen (modo demostración). */
+export function mockDaySummary() {
+  const today = todayKey();
+  const receivable = round2(state.clients.reduce((sum, client) => sum + owesOf(client.id), 0));
+  const expenses = round2(
+    state.expenses.filter((e) => !e.voided && e.spentOn === today).reduce((sum, e) => sum + e.amount, 0)
+  );
+  return {
+    cash: state.cashSalesToday,
+    codi: state.codiToday,
+    fiado: state.fiadoToday,
+    abonos: state.abonosToday,
+    receivable,
+    expenses,
+  };
+}
+
+export const mockLedger = () => ledger.slice().reverse();

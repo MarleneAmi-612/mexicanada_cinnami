@@ -17,7 +17,7 @@
  * Los valores iniciales de ejemplo provienen de THEME_CONFIG.initialData.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import CodiChargeModal from './components/CodiChargeModal';
 import DashboardScreen from './components/DashboardScreen';
 import { GlobalModalProvider } from './components/GlobalModalProvider';
@@ -73,13 +73,44 @@ const EMPTY_REGISTRATION_DRAFT = {
   logoDataUrl: '',
 };
 
+const SESSION_FLAG_KEY = 'mexicanada_session_active';
+
+/** Si la persona ya había entrado y no cerró sesión, al recargar vuelve directo a su negocio. */
+function readSavedSession() {
+  try {
+    if (window.localStorage.getItem(SESSION_FLAG_KEY) !== '1') return null;
+    const saved = JSON.parse(window.localStorage.getItem(DEMO_PROFILE_STORAGE_KEY) || 'null');
+    if (!saved?.businessProfile || typeof saved.businessProfile !== 'object') return null;
+    const widgetIds =
+      Array.isArray(saved.activeWidgetIds) && saved.activeWidgetIds.length
+        ? saved.activeWidgetIds
+        : DEFAULT_ALL_WIDGETS;
+    return {
+      businessProfile: { ...DEFAULT_BUSINESS_PROFILE, ...saved.businessProfile },
+      activeWidgetIds: widgetIds,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function setSessionFlag(active) {
+  try {
+    if (active) window.localStorage.setItem(SESSION_FLAG_KEY, '1');
+    else window.localStorage.removeItem(SESSION_FLAG_KEY);
+  } catch {
+    /* sin almacenamiento: simplemente no se recuerda la sesión */
+  }
+}
+
 export default function App() {
-  const [screen, setScreen] = useState('welcome');
+  const [savedSession] = useState(readSavedSession);
+  const [screen, setScreen] = useState(savedSession ? 'dashboard' : 'welcome');
   const [editingStepRequest, setEditingStepRequest] = useState(null);
   const [registrationDraft, setRegistrationDraft] = useState(EMPTY_REGISTRATION_DRAFT);
   const [persistenceError, setPersistenceError] = useState('');
-  const [businessProfile, setBusinessProfile] = useState(DEFAULT_BUSINESS_PROFILE);
-  const [activeWidgetIds, setActiveWidgetIds] = useState(DEFAULT_ALL_WIDGETS);
+  const [businessProfile, setBusinessProfile] = useState(savedSession?.businessProfile ?? DEFAULT_BUSINESS_PROFILE);
+  const [activeWidgetIds, setActiveWidgetIds] = useState(savedSession?.activeWidgetIds ?? DEFAULT_ALL_WIDGETS);
   const [products, setProducts] = useState(USE_MOCK ? THEME_CONFIG.initialData.products : []);
   const [cart, setCart] = useState({});
   const cartRef = useRef({});
@@ -144,6 +175,18 @@ export default function App() {
     [applySnapshot]
   );
 
+  // Al recargar con una sesión recordada, se vuelve a abrir el negocio en el servidor.
+  useEffect(() => {
+    if (!savedSession || USE_MOCK) return;
+    ensureLiveWorkspace(savedSession.businessProfile).catch((error) => {
+      console.error('No se pudo reabrir la sesión guardada.', error);
+      setSessionFlag(false);
+      setScreen('pin-login');
+    });
+    // Solo al montar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const requestRecommendation = useCallback(
     (profile) =>
       USE_MOCK
@@ -203,6 +246,7 @@ export default function App() {
       await ensureLiveWorkspace(confirmedProfile);
     }
     if (!persistDemoProfile(confirmedProfile, selectedUiIds)) return;
+    setSessionFlag(true);
     setBusinessProfile(confirmedProfile);
     setActiveWidgetIds(selectedUiIds);
     setScreen('dashboard');
@@ -220,6 +264,8 @@ export default function App() {
   };
 
   const handlePinLoginSuccess = ({ businessProfile: savedProfile, activeWidgetIds: savedWidgetIds }) => {
+    persistDemoProfile(savedProfile, savedWidgetIds);
+    setSessionFlag(true);
     setBusinessProfile(savedProfile);
     setActiveWidgetIds(savedWidgetIds);
     setIsTourOpen(false);
@@ -539,6 +585,7 @@ export default function App() {
               setCart({});
               livePromiseRef.current = null;
               void logoutLiveSession();
+              setSessionFlag(false);
               setIsTourOpen(false);
               setTourStepId(null);
               setScreen('welcome');
